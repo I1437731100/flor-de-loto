@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.flordeloto.mobile'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.flordeloto.mobile'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    flavorDimensions += 'edition'
+    productFlavors {
+        clientas {
+            dimension 'edition'
+            applicationId 'com.flordeloto.clientas'
+            resValue 'string', 'app_name', 'Flor de Loto Clientas'
+            buildConfigField 'String', 'START_URL', '"https://i1437731100.github.io/flor-de-loto/"'
+        }
+        gestion {
+            dimension 'edition'
+            applicationId 'com.flordeloto.gestion'
+            resValue 'string', 'app_name', 'Flor de Loto Gestión'
+            buildConfigField 'String', 'START_URL', '"https://i1437731100.github.io/flor-de-loto/"'
+        }
+    }
+
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
