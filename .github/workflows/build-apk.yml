@@ -1,0 +1,44 @@
+name: Build Flor de Loto APKs
+
+on:
+  push:
+    branches:
+      - mobile-apk-build
+    paths:
+      - 'app/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build both APK variants
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.9'
+          arguments: assembleClientasDebug assembleGestionDebug --no-daemon
+
+      - name: Publish APK files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Flor-de-Loto-APK
+          path: |
+            app/build/outputs/apk/clientas/debug/*.apk
+            app/build/outputs/apk/gestion/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
