@@ -14,6 +14,20 @@ Guía oficial: https://developers.cloudflare.com/d1/get-started/
 
 ## 2. Exportar solo el esquema de producción
 
+**Opción desde el propio Dashboard (sin instalar programas):** en el SQL Console de `flor-de-loto-db`, ejecutar esta única consulta de solo lectura:
+
+```sql
+SELECT sql
+FROM sqlite_master
+WHERE type IN ('table', 'index')
+  AND name NOT LIKE 'sqlite_%'
+  AND name NOT LIKE '_cf_%'
+  AND sql IS NOT NULL
+ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name;
+```
+
+Devuelve las instrucciones `CREATE TABLE` y `CREATE INDEX`, no las filas de datos. Copiar los resultados y ejecutarlos en el SQL Console de `flor-de-loto-staging`. No incluir tablas internas `_cf_*`. Si alguna instrucción falla, detenerse y revisar el error; no ejecutar comandos `DROP`.
+
 Si se dispone de Wrangler en una computadora:
 
 ```bash
