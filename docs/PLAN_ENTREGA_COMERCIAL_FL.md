@@ -114,7 +114,15 @@ Antes de iniciar el servicio, completar por escrito:
 - Responsables de cuentas, claves y copias de seguridad: ______________________________
 - Aceptación de la propietaria: ______________________________
 
-## 8. Condición para declarar el proyecto entregado
+## 8. Presentación comercial preparada
+
+- Presentación ejecutiva para la propietaria: `docs/PRESENTACION_FLOR_DE_LOTO_PROPIETARIA.md`.
+- Propuesta de servicios profesionales: `docs/PROPUESTA_SERVICIOS_PROFESIONALES_FL.md`.
+- Guion de demostración, límites de lo que puede prometerse y reglas para usar datos ficticios incluidos en la presentación.
+
+La presentación comercial está preparada. La entrega funcional definitiva se cerrará durante la demostración y la corrección de defectos que se detecten, sin detener el avance por pruebas preventivas adicionales que no sean imprescindibles para operar con seguridad.
+
+## 9. Condición para declarar el proyecto entregado
 
 La entrega comercial se considera aceptada cuando la propietaria ha visto una demostración de los módulos incluidos, se han documentado las limitaciones conocidas, ha recibido la capacitación y ambas partes han acordado por escrito el alcance, los pagos y el soporte.
 
