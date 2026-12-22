@@ -208,7 +208,7 @@ async function publicServices(env) {
   const rows = await env.DB.prepare(`
     SELECT s.id, s.name, s.description, s.duration_minutes, s.price,
       COALESCE(NULLIF(c.public_price, ''), CAST(s.price AS TEXT)) AS public_price,
-      s.active, c.published, c.bookable, c.slug, c.category_key, c.category_name
+      s.active, c.published, c.bookable, c.category_key, c.category_name
     FROM services s
     INNER JOIN fl_services_catalog c ON c.id = s.catalog_id
     WHERE s.active = 1 AND c.active = 1 AND c.published = 1
@@ -279,7 +279,7 @@ async function handle(req, env) {
       } : row;
       return {
         ...merged,
-        active: Number(merged.active) === 1,
+        active: Number(merged.active) === 1 ? 1 : 0,
         published: Number(row.published) === 1,
         bookable: Number(row.bookable) === 1
       };
