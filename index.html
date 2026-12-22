@@ -2649,7 +2649,7 @@ async function loadPublicContent(){
       if (rows.length) {
         const select = document.getElementById('servicio');
         select.innerHTML = '<option value="">Selecciona un servicio</option>';
-        rows.filter(x => x.published !== false && x.active !== false).forEach(x => {
+        rows.filter(x => x.published !== false && x.active !== false && x.bookable !== false).forEach(x => {
           const opt = document.createElement('option');
           opt.value = String(x.id ?? x.slug ?? x.name);
           opt.textContent = `${x.name}${x.duration_minutes ? ` · ${x.duration_minutes} min` : ''}${x.public_price ? ` · ${x.public_price}` : ''}`;
