@@ -68,3 +68,20 @@ Acción: consulta agregada de solo lectura por estado de expiración; no revocar
 ## Resultado
 
 La base actual y el Worker tienen una arquitectura funcional que conviene conservar. Las correcciones principales están identificadas, pero no se han aplicado. Producción y D1 permanecen sin cambios.
+
+## Estado de correcciones en rama (22/12/2026)
+
+Se incorporó una versión de trabajo completa en `worker/index.js` y se actualizó `index.html` para excluir del selector de citas los servicios no reservables. Las correcciones implementadas en rama incluyen:
+- Consulta pública enlazada al catálogo y filtrada por activo/publicado.
+- Respeto de overrides de desactivación en la oferta pública y al registrar solicitudes.
+- Reserva limitada a servicios activos, publicados y bookable.
+- Rate limiting atómico para login, acceso maestro y solicitudes públicas.
+- Conservación de PBKDF2, sesiones y rutas existentes.
+
+Verificaciones completadas:
+- Sintaxis Worker y cuatro scripts inline: correcta.
+- Las 15 rutas de la API permanecen presentes.
+- Pruebas SQL sintéticas en SQLite: correctas.
+- GitHub Actions run 51112528680: success.
+
+**Pendiente:** D1 de staging, pruebas de integración con Cloudflare, respaldo/restauración y comprobación de secretos. No se ha desplegado esta versión ni modificado D1 de producción.
