@@ -94,8 +94,8 @@ Detalles estructurales conocidos:
 
 ## Bloqueos que impiden un reemplazo seguro
 
-- No se dispone del código fuente literal del Worker actualmente desplegado. El usuario confirmó que lo compartió completo en el chat anterior, pero no se ha podido recuperar desde el contexto disponible ni desde el repositorio.
-- No se conoce el algoritmo exacto de `password_hash` ni el formato de token/sesión que emite el Worker actual. Un Worker nuevo podría invalidar las cuentas o sesiones actuales aunque la interfaz siguiera cargando.
+- El usuario proporcionó el código literal del Worker activo en esta conversación. Usa PBKDF2-SHA256 con 100.000 iteraciones por defecto (verifica hashes existentes entre 100.000 y 1.000.000), tokens aleatorios URL-safe, SHA-256 de tokens en sessions.token_hash y sesiones de siete días.
+- El código recibido reduce el riesgo de incompatibilidad, pero debe versionarse y probarse en un entorno aislado antes de reemplazar el Worker activo. No rotar hashes ni revocar sesiones como parte de una migración.
 - Aún no se han revisado todas las columnas mediante `PRAGMA table_info` ni se ha verificado la expiración de las seis sesiones no revocadas.
 - La URL de API configurada en el HTML es `https://flor-de-loto-api.isnielbh88.workers.dev`; no se debe cambiar hasta comprobar el Worker activo y el origen de producción.
 
@@ -103,14 +103,36 @@ Detalles estructurales conocidos:
 
 1. Esquema general D1 y tablas principales: confirmado mediante `sqlite_master`.
 2. Conteos no sensibles de usuarios, niveles, catálogo, servicios, estado central y sesiones: recibidos.
-3. Recuperar el código Worker literal y documentar el hash de contraseñas, validación de sesiones y autorización de cada ruta.
-4. Completar solo las inspecciones de columnas imprescindibles mediante consultas de lectura, sin exponer valores sensibles.
-5. Respaldar D1 y verificar posibilidad de restauración.
-6. Preparar implementación y pruebas en un entorno D1 separado, nunca sobre producción.
-7. Probar login, sesión maestra, roles, cambio obligatorio de contraseña, revocación, revisión 409, snapshot completo, catálogo, contenido público y solicitudes de cita.
-8. Verificar persistencia histórica y cuentas existentes.
-9. Solo entonces planificar despliegue controlado y reversión.
+3. Versionar el Worker literal recibido y contrastar cada ruta con el frontend.
+4. Corregir en rama aislada los hallazgos de publicación de servicios, validación de reservas y límites de solicitudes.
+5. Completar solo las inspecciones de columnas imprescindibles mediante consultas de lectura, sin exponer valores sensibles.
+6. Respaldar D1 y verificar posibilidad de restauración.
+7. Preparar implementación y pruebas en un entorno D1 separado, nunca sobre producción.
+8. Probar login, sesión maestra, roles, cambio obligatorio de contraseña, revocación, revisión 409, snapshot completo, catálogo, contenido público y solicitudes de cita.
+9. Verificar persistencia histórica y cuentas existentes.
+10. Solo entonces planificar despliegue controlado y reversión.
 
 ## Estado actual
 
 La auditoría de estructura y conteos de D1 avanzó sin realizar escrituras. La rama de trabajo permanece separada de `main`. No se ha ejecutado SQL de catálogo, no se ha modificado D1 y no se ha desplegado un Worker nuevo.
+
+
+## Worker literal recibido y hallazgos iniciales (2026-12-22)
+
+El usuario compartió el código completo del Worker activo. Rasgos técnicos confirmados:
+- passwordHash: PBKDF2-HMAC-SHA256, sal aleatoria de 16 bytes, 100.000 iteraciones, salida de 256 bits; formato almacenado pbkdf2$iteraciones$salt$hash.
+- verifyPassword: acepta hashes PBKDF2 con iteraciones entre 100.000 y 1.000.000, por lo que los hashes existentes se pueden verificar sin migrarlos.
+- Sesiones: token aleatorio de 32 bytes, token entregado al cliente una sola vez, SHA-256 almacenado en sessions.token_hash, expiración de siete días y revocación por revoked.
+- La cuenta maestra de nivel 0 utiliza /owner/verify y /owner/me; los perfiles operativos utilizan /auth/login y /auth/me.
+- El Worker usa management_state como snapshot JSON completo con control optimista por revision.
+
+Hallazgos concretos al contrastar Worker y frontend:
+1. Publicación pública incompleta: GET /public/services consulta services, filtra solo active = 1 y no devuelve published. El frontend filtra published !== false; al faltar el campo, considera publicables todos los servicios activos. La API no aplica la publicación real del catálogo fl_services_catalog.
+2. Reservas de servicios no publicados: POST /public/booking-requests comprueba que el servicio exista, pero no verifica que esté activo, publicado ni habilitado para reserva.
+3. Rate limiting no aplicado: existe api_rate_limits en D1, pero el Worker compartido no la consulta. Login, verificación maestra y solicitudes públicas carecen de límite de frecuencia.
+4. Cambio obligatorio de contraseña: el backend marca must_change_password y bloquea rutas de gestión mientras esté activo, pero permite /auth/me y /auth/change-password. Falta probarlo con un usuario de prueba, no con Maribel.
+5. Sesiones no revocadas: D1 informa 10 sesiones históricas y 4 revocadas. Las seis restantes no pueden considerarse activas sin comparar expires_at; no revocar en bloque.
+6. Inicialización maestra: /owner/bootstrap es de un solo uso por la comprobación de existencia del nivel 0 y requiere ambos secretos. Confirmar que OWNER_BOOTSTRAP_KEY fue retirado después de inicializar; no consultar ni registrar su valor.
+7. Gestión de servicios: /management/services consulta services y aplica overrides de management_state.services. Antes de modificar la fuente de datos, definir cómo sincronizar services con fl_services_catalog sin alterar los 71 registros ni romper overrides.
+
+No se ha aplicado ninguna corrección al Worker ni se ha escrito en D1. Estos hallazgos son de revisión estática y deben verificarse con pruebas aisladas.
