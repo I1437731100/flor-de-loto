@@ -136,3 +136,16 @@ Hallazgos concretos al contrastar Worker y frontend:
 7. Gestión de servicios: /management/services consulta services y aplica overrides de management_state.services. Antes de modificar la fuente de datos, definir cómo sincronizar services con fl_services_catalog sin alterar los 71 registros ni romper overrides.
 
 No se ha aplicado ninguna corrección al Worker ni se ha escrito en D1. Estos hallazgos son de revisión estática y deben verificarse con pruebas aisladas.
+
+
+## Correcciones de compatibilidad incorporadas en rama (22/12/2026)
+
+La implementación de trabajo `worker/index.js` conserva las rutas y los contratos de autenticación, usuarios, estado, sitio y reservas. Los endpoints de servicios ahora leen el catálogo relacionado mediante `services.catalog_id`:
+- Gestión: mantiene visibles servicios ocultos y conserva `active` numérico para el editor.
+- Público: devuelve solo servicios activos y publicados, con booleanos explícitos `active`, `published` y `bookable`; respeta desactivaciones en overrides.
+- Reservas: exige activo + publicado + bookable y rechaza también overrides desactivados.
+- El frontend filtra servicios no reservables en el selector de cita.
+
+Se añadió limitación de frecuencia atómica mediante `api_rate_limits` para login (20/15 min), verificación maestra (12/15 min) y solicitudes (30/h), con clave SHA-256 de endpoint + IP de Cloudflare y respuesta 429.
+
+Pruebas estáticas y SQLite sintéticas aprobadas en GitHub Actions (run 51112528680). Aún no se ha ejecutado contra D1 real ni desplegado.
