@@ -56,3 +56,8 @@ La clave persistida es SHA-256 de endpoint + IP de Cloudflare; no se almacena la
 ## Siguiente paso seguro
 
 Crear o disponer de una D1 de staging con el mismo esquema, cargar datos sintéticos (nunca copiar hashes o datos personales reales), vincularla a un Worker de staging y ejecutar las pruebas de integración. Después de aprobarlas, respaldar D1 de producción, verificar restauración y planificar un despliegue controlado con reversión.
+
+
+## Nota sobre la última ampliación del CI
+
+Después de la ejecución 51112528680, se amplió `scripts/test-worker-sqlite.py` para ejecutar también el seed real de staging y se añadió `workflow_dispatch`. La ampliación del seed fue comprobada por separado con SQLite en memoria; la nueva versión del workflow queda disponible para ejecución manual desde GitHub Actions. Por transparencia, esa última ampliación todavía no se registra como una segunda ejecución de GitHub Actions.
