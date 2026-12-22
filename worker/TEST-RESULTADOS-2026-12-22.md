@@ -4,7 +4,9 @@ Rama: `audit/flor-de-loto-2026-12-22`
 
 ## Resultado general
 
-<badge>APROBADO EN PRUEBAS LOCALES</badge>
+GitHub Actions ejecutó el workflow `Flor de Loto checks` y terminó con `success`. Los pasos de comprobación estática y pruebas SQLite finalizaron correctamente. Run ID: `51112528680`.
+
+**APROBADO EN PRUEBAS LOCALES**
 
 No equivale a una prueba contra Cloudflare ni autoriza desplegar sobre producción.
 
