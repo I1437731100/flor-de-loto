@@ -45,7 +45,7 @@ INSERT OR IGNORE INTO access_levels (level, name, description) VALUES
 (3, 'Propietaria', 'Administracion general');
 ```
 
-Los servicios sintéticos deben insertarse después de revisar el DDL exacto exportado de `fl_services_catalog` y `services`. No se deben inventar valores para columnas con restricciones desconocidas.
+Después de importar el esquema exacto, ejecutar el archivo `worker/staging-seed.sql` únicamente en `flor-de-loto-staging`. Contiene cuatro servicios ficticios para comprobar publicado/no publicado, activo/inactivo y bookable/no bookable; no crea usuarios ni contiene datos personales. La carga fue validada con SQLite en memoria contra las columnas y restricciones conocidas. Si el esquema exportado difiere, detenerse y ajustar el seed antes de ejecutarlo.
 
 ## 5. Crear un Worker de staging
 
