@@ -6,7 +6,7 @@ Frontend de referencia: `index.html` (SHA `8af0a3de03259664de20c1ac275e5d27f40ed
 
 ## Objetivo
 
-Implementar una API Cloudflare Worker compatible con el frontend actual, usando el binding D1 `DB` y sin reemplazar ni borrar la base existente. Este documento se deriva de las llamadas y estructuras encontradas en el HTML; no presupone el esquema interno actual de producción.
+Implementar y validar una API Cloudflare Worker compatible con el frontend actual, usando el binding D1 `DB` y sin reemplazar ni borrar la base existente. Este documento se deriva de las llamadas y estructuras encontradas en el HTML y de las consultas de solo lectura ejecutadas por el usuario en D1.
 
 ## Contrato HTTP observado
 
@@ -21,34 +21,30 @@ Implementar una API Cloudflare Worker compatible con el frontend actual, usando 
 - `GET /health` — usado por el botón de prueba de conexión.
 - Las sesiones deben ser opacas, aleatorias, con vencimiento y revocación en D1; nunca confiar en el nivel guardado por el navegador.
 
-### Usuarios del equipo
-
-Todas las operaciones deben autorizarse en servidor, no solo en la interfaz.
+### Usuarios del equipo y niveles
 
 - `GET /users` → `{ users: [{ id, username, email, role, active, must_change_password, access_level }] }`.
 - `POST /users` JSON: `{ username, email|null, access_level }` → `{ temporary_password }`.
 - `PUT /users/:id` JSON: `{ username, email|null, access_level }`.
 - `POST /users/:id/reset-password` → `{ temporary_password }`; revocar sesiones existentes.
 - `POST /users/:id/deactivate` y `POST /users/:id/activate`; al desactivar, revocar sesiones.
-- Niveles usados por la UI: 1 Personal, 2 Gestión, 3 Propietaria. La UI mapea los roles API `staff`, `manager`, `owner`.
+- El frontend mapea los roles API `staff`, `manager`, `owner` a los niveles operativos `general`, `admin`, `ceo`.
+- La cuenta maestra es independiente del perfil de propietaria: la interfaz usa `/owner/verify` y `/owner/me` para la sesión maestra.
 
 ### Gestión empresarial
 
 - `GET /management/state` — Bearer token; devuelve `{ revision, state }`.
 - `PUT /management/state` — JSON: `{ revision, state }`; debe comparar la revisión enviada con la almacenada y responder conflicto HTTP 409 si está desactualizada. En éxito devuelve `{ revision }`.
-- La estructura `state` observada incluye:
-  - `items[]`: `id,name,kind,unit,stock,min,cost,price,supplier,created`.
-  - `purchases[]`, `moves[]`, `tasks[]`, `photos[]`, `services[]`, `site{}`, `campaigns[]`, `recipes[]`, `economy{}`.
-  - `site` incluye campos como `name,description,phone,whatsapp,instagram,hero,address,hours`.
-  - La economía contiene, entre otros, `cobros,gastos,cajas,journal`; debe preservarse íntegra, sin normalizar ni descartar propiedades desconocidas.
-- El guardado es un snapshot JSON completo. La API debe validar tamaño, autenticación, rol y revisión, y persistir atómicamente.
+- La estructura `state` observada incluye `items[], purchases[], moves[], tasks[], photos[], services[], site{}, campaigns[], recipes[], economy{}`.
+- El guardado es un snapshot JSON completo. La API debe validar tamaño, autenticación, rol y revisión, y persistir atómicamente. Debe preservar propiedades desconocidas para no perder datos futuros o históricos.
 
 ### Catálogo de servicios
 
 - `GET /management/services` — autenticado; respuesta `{ services: [...] }`. El formulario consume `id,name,description,duration_minutes,price,image_url,active`.
-- `GET /public/services` — público; devuelve lista o `{ services: [...] }`. El frontend consume `id|slug|name,name,duration_minutes,public_price,published,active`.
-- El SQL propuesto en `database/flor-de-loto-catalogo-servicios-d1.sql` crea `fl_services_catalog` con 71 servicios y 13 categorías. **No se ha ejecutado en D1.**
-- Antes de conectar catálogo y gestión, decidir una sola fuente de verdad: la tabla del catálogo o el estado JSON. No mantener dos copias editables sin sincronización transaccional.
+- `GET /public/services` — público; el frontend consume `id|slug|name,name,duration_minutes,public_price,published,active`.
+- D1 ya contiene `fl_services_catalog` y `services`, relacionadas mediante `services.catalog_id`. El usuario confirmó 71 servicios en total, 71 activos y 71 con `catalog_id`.
+- El usuario informó el resultado del catálogo como 71 de 71. No se ha ejecutado el SQL de carga añadido a esta rama y no debe ejecutarse a ciegas: primero se debe verificar el contenido y la correspondencia por identificador.
+- La API debe exponer una fuente coherente entre gestión y web pública; no mantener copias editables divergentes.
 
 ### Web pública y reservas
 
@@ -57,34 +53,63 @@ Todas las operaciones deben autorizarse en servidor, no solo en la interfaz.
 - `POST /public/booking-requests` — público; JSON: `{ service_id, preferred_date, preferred_time, customer_name, phone, email, notes, consent, source }`. Es una solicitud pendiente, nunca una cita confirmada.
 - `POST /public/clients/register` aparece como endpoint previsto en el panel, pero no se observa una llamada activa desde el frontend actual. No implementarlo como registro abierto sin definir consentimiento, validación y antiabuso.
 
+## D1: estructura y resultados confirmados
+
+El usuario ejecutó consultas de solo lectura. Se confirmó la existencia de las tablas `users`, `access_levels`, `sessions`, `management_state`, `services`, `fl_services_catalog`, `public_site`, `clients`, `appointments`, `booking_requests`, `client_preferences`, `audit_log`, `api_rate_limits` y `system_settings`, además de índices asociados.
+
+Resultados agregados recibidos:
+
+| Comprobación | Resultado |
+|---|---|
+| Usuarios | 2 activos: `owner-master` (nivel 0) y `Maribel` (nivel 3) |
+| Niveles | 0 Propietario maestro; 1 Personal; 2 Gestión; 3 Propietaria |
+| Cuenta Maribel | `must_change_password = 1` |
+| Catálogo | Resultado informado: 71 de 71 |
+| Servicios | 71 total; 71 activos; 71 catalogados |
+| Estado central | Revisión 1; payload 920 bytes; actualizado 2026-12-21 16:48:03 |
+| Sesiones | 10 registradas; 4 revocadas; 6 no revocadas |
+
+Importante: las seis sesiones no revocadas no se consideran automáticamente vigentes. Falta contrastar sus fechas de expiración. No se consultaron ni expusieron hashes, tokens, contraseñas o valores de configuración.
+
+Detalles estructurales conocidos:
+- `sessions` contiene `token_hash`, `expires_at` y `revoked`; existe índice único sobre `token_hash`.
+- `users` contiene `password_hash`, `access_level`, `active` y `must_change_password`.
+- Existe un índice único parcial `one_level_zero_user` sobre `users(access_level)` para el nivel 0.
+- `management_state` guarda un JSON completo en `payload`, con `revision` y metadatos de actualización.
+- `services` contiene `catalog_id`; `fl_services_catalog` ya existe.
+- `system_settings` existe; sus valores no se han solicitado ni expuesto.
+
 ## Seguridad y compatibilidad
 
-1. CORS por lista exacta de orígenes en el secreto/variable `ALLOWED_ORIGINS`; responder OPTIONS y permitir Authorization, Content-Type y Accept.
+1. CORS por lista exacta de orígenes autorizados; responder OPTIONS y permitir Authorization, Content-Type y Accept.
 2. Contraseñas con hash lento y sal única; nunca almacenar ni devolver contraseñas existentes.
 3. Tokens aleatorios de sesión; guardar solo hash del token, expiración, usuario, tipo de sesión y revocación.
 4. La clave maestra se lee exclusivamente de Worker Secret `OWNER_MASTER_KEY`; nunca incluirla en HTML, repositorio ni logs.
 5. `OWNER_BOOTSTRAP_KEY` solo puede habilitar inicialización controlada; retirar/desactivar después. No asumir que se puede recrear la propietaria.
-6. Separar permisos de propietaria, gestión y personal en servidor. La sesión maestra no debe convertirse en usuario normal ni viceversa.
+6. Separar permisos de propietaria, gestión, personal y sesión maestra en servidor. La sesión maestra no debe convertirse en usuario normal ni viceversa.
 7. No habilitar endpoints de escritura pública salvo la solicitud de cita con validación, límites y protección anti-spam.
 8. No borrar inventario, movimientos, compras, economía, usuarios ni sesiones como parte de una migración.
 9. Mantener el binding existente `DB`. Las migraciones serán aditivas, con respaldo previo y verificación del esquema real.
 
-## Bloqueos que impiden un reemplazo seguro hoy
+## Bloqueos que impiden un reemplazo seguro
 
-- No se dispone del código fuente del Worker actualmente desplegado.
-- No se ha leído el esquema real de las tablas D1 actuales (usuarios, sesiones, estado, reservas).
-- No se conoce el algoritmo de hash ni el formato de tokens existente. Por tanto, un Worker nuevo podría invalidar cuentas y sesiones actuales aunque la interfaz siguiera cargando.
-- La URL de API configurada en el HTML es `https://flor-de-loto-api.isnielbh88.workers.dev`; no se debe cambiar hasta comprobar que es el Worker activo y que el frontend de producción lo usa.
+- No se dispone del código fuente literal del Worker actualmente desplegado. El usuario confirmó que lo compartió completo en el chat anterior, pero no se ha podido recuperar desde el contexto disponible ni desde el repositorio.
+- No se conoce el algoritmo exacto de `password_hash` ni el formato de token/sesión que emite el Worker actual. Un Worker nuevo podría invalidar las cuentas o sesiones actuales aunque la interfaz siguiera cargando.
+- Aún no se han revisado todas las columnas mediante `PRAGMA table_info` ni se ha verificado la expiración de las seis sesiones no revocadas.
+- La URL de API configurada en el HTML es `https://flor-de-loto-api.isnielbh88.workers.dev`; no se debe cambiar hasta comprobar el Worker activo y el origen de producción.
 
 ## Secuencia de implementación segura
 
-1. Obtener esquema D1 con consultas de solo lectura (`sqlite_master` y `PRAGMA table_info`) y guardar el resultado sin secretos.
-2. Respaldar D1.
-3. Implementar el Worker en esta rama, con migraciones versionadas y compatibilidad explícita.
-4. Probar con una D1 de prueba: login, sesión maestra, roles, usuarios, revisión 409, estado completo, catálogo, contenido público y solicitudes de cita.
-5. Verificar la persistencia de registros históricos y cuentas existentes.
-6. Solo entonces planificar despliegue controlado y reversión.
+1. Esquema general D1 y tablas principales: confirmado mediante `sqlite_master`.
+2. Conteos no sensibles de usuarios, niveles, catálogo, servicios, estado central y sesiones: recibidos.
+3. Recuperar el código Worker literal y documentar el hash de contraseñas, validación de sesiones y autorización de cada ruta.
+4. Completar solo las inspecciones de columnas imprescindibles mediante consultas de lectura, sin exponer valores sensibles.
+5. Respaldar D1 y verificar posibilidad de restauración.
+6. Preparar implementación y pruebas en un entorno D1 separado, nunca sobre producción.
+7. Probar login, sesión maestra, roles, cambio obligatorio de contraseña, revocación, revisión 409, snapshot completo, catálogo, contenido público y solicitudes de cita.
+8. Verificar persistencia histórica y cuentas existentes.
+9. Solo entonces planificar despliegue controlado y reversión.
 
-## Estado
+## Estado actual
 
-Este contrato ya está documentado; el Worker de producción y D1 permanecen intactos. No se ha ejecutado SQL ni se ha desplegado código nuevo.
+La auditoría de estructura y conteos de D1 avanzó sin realizar escrituras. La rama de trabajo permanece separada de `main`. No se ha ejecutado SQL de catálogo, no se ha modificado D1 y no se ha desplegado un Worker nuevo.
