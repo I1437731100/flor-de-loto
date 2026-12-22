@@ -29,6 +29,7 @@ Implementar y validar una API Cloudflare Worker compatible con el frontend actua
 - `POST /users/:id/reset-password` → `{ temporary_password }`; revocar sesiones existentes.
 - `POST /users/:id/deactivate` y `POST /users/:id/activate`; al desactivar, revocar sesiones.
 - El frontend mapea los roles API `staff`, `manager`, `owner` a los niveles operativos `general`, `admin`, `ceo`.
+- Si `user.must_change_password` llega activo, el frontend exige cambio antes de abrir el panel: contraseña nueva de al menos 10 caracteres y llamada a `/auth/change-password` con la clave actual. El Worker también debe imponer esta restricción en servidor, no solo depender de la interfaz.
 - La cuenta maestra es independiente del perfil de propietaria: la interfaz usa `/owner/verify` y `/owner/me` para la sesión maestra.
 
 ### Gestión empresarial
