@@ -1,0 +1,29 @@
+name: Flor de Loto checks
+
+on:
+  push:
+    branches:
+      - audit/flor-de-loto-2026-12-22
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  static-and-sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Worker and frontend syntax/contracts
+        run: node scripts/check-flor-de-loto.mjs
+      - name: Run D1-compatible SQLite smoke tests
+        run: python3 scripts/test-worker-sqlite.py
