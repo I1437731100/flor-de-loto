@@ -54,3 +54,15 @@ Responder HTTP 429 con `Retry-After`. No bloquear la IP completa durante periodo
 ## Estado
 
 Preparación documental y consultas de diagnóstico. Todavía no se ha aplicado ningún cambio en el Worker desplegado ni en D1.
+
+
+## Avance de implementación (22/12/2026)
+
+- Worker completo versionado en `worker/index.js`.
+- Frontend actualizado para no ofrecer servicios con `bookable = false`.
+- Sintaxis JavaScript del Worker y de los cuatro scripts inline del HTML verificada.
+- Pruebas SQLite en memoria con datos sintéticos: consulta de catálogo, exclusión de no publicados/inactivos, validación de bookable y UPSERT del rate limiter.
+- 15 rutas del contrato comprobadas estáticamente.
+- Informe detallado: `worker/TEST-RESULTADOS-2026-12-22.md`.
+
+Estas pruebas no sustituyen una D1 de staging. No se ha desplegado ni ejecutado escritura en producción.
