@@ -28,8 +28,9 @@ Entregar a la propietaria una solución digital para presentar el salón, gestio
 
 ### Pendiente de aceptación técnica
 
-- Completar bootstrap del usuario maestro en staging.
-- Verificar inicio de sesión, consulta de sesión, cambio de contraseña, cierre de sesión y permisos por nivel.
+- Bootstrap del usuario maestro en staging: completado; el endpoint respondió que la inicialización ya existía.
+- Autenticación del usuario maestro y verificación de sesión en staging: completadas según confirmación del usuario (HTTP 200 y acceso correcto).
+- Pendiente: verificar cambio de contraseña, cierre de sesión y permisos por nivel.
 - Ejecutar pruebas funcionales de usuarios, servicios, estado de gestión y solicitudes de reserva.
 - Confirmar CORS del entorno de staging sin autorizar innecesariamente el dominio de producción.
 - Realizar y verificar una copia de seguridad de D1 de producción y documentar restauración antes de cualquier cambio de producción.
@@ -49,9 +50,9 @@ Entregar a la propietaria una solución digital para presentar el salón, gestio
 ## 4. Pruebas de aceptación antes de declarar la entrega técnica
 
 - [ ] `GET /health` devuelve `ok: true` y `database: connected` en staging.
-- [ ] Bootstrap de staging devuelve éxito y crea el acceso maestro esperado.
-- [ ] Se retira el secreto temporal de bootstrap.
-- [ ] Acceso maestro puede autenticarse y verificar su sesión.
+- [x] Usuario maestro ya inicializado en staging (bootstrap previo confirmado por la API).
+- [ ] Se retira el secreto temporal de bootstrap y se confirma su retirada.
+- [x] Acceso maestro se autentica y la sesión queda verificada (HTTP 200 confirmado por el usuario).
 - [ ] Los niveles de acceso 0, 1, 2 y 3 respetan los permisos definidos.
 - [ ] Un usuario sin permiso no puede acceder a funciones restringidas.
 - [ ] Cambio de contraseña y cierre/revocación de sesión funcionan.
@@ -117,4 +118,4 @@ Antes de iniciar el servicio, completar por escrito:
 
 La entrega comercial se considera aceptada cuando la propietaria ha visto una demostración de los módulos incluidos, se han documentado las limitaciones conocidas, ha recibido la capacitación y ambas partes han acordado por escrito el alcance, los pagos y el soporte.
 
-**Estado actual:** proyecto publicado y entorno de staging conectado; aceptación técnica completa y entrega comercial formal todavía pendientes.
+**Estado actual (22-12-2026):** proyecto publicado; staging conectado; tablas `api_rate_limits` y `audit_log` reparadas; autenticación maestra y sesión de staging confirmadas por el usuario. Siguen pendientes las pruebas de permisos y módulos, la revisión de seguridad, backup/restauración y la aceptación técnica/comercial formal.
