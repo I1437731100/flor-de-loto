@@ -231,11 +231,11 @@ async function publicServices(env) {
     } : row;
     return {
       ...merged,
-      active: Number(row.active) === 1,
+      active: Number(edit?.active === false ? 0 : row.active) === 1,
       published: Number(row.published) === 1,
       bookable: Number(row.bookable) === 1
     };
-  });
+  }).filter(row => row.active && row.published);
 }
 async function handle(req, env) {
   const url = new URL(req.url);
@@ -631,6 +631,14 @@ async function handle(req, env) {
     `).bind(serviceId, serviceId).first();
     if (!service)
       return reply(req, env, { error: "El servicio seleccionado ya no está disponible para solicitudes de cita." }, 400);
+
+    const managedState = await env.DB.prepare("SELECT payload FROM management_state WHERE id = 1").first().catch(() => null);
+    let serviceOverrides = [];
+    try { serviceOverrides = JSON.parse(managedState?.payload || "{}").services || []; } catch { serviceOverrides = []; }
+    const serviceOverride = (Array.isArray(serviceOverrides) ? serviceOverrides : [])
+      .find(item => String(item.id) === String(service.id));
+    if (serviceOverride?.active === false)
+      return reply(req, env, { error: "El servicio seleccionado está temporalmente desactivado." }, 400);
 
     const result = await env.DB.prepare(`
       INSERT INTO booking_requests (
