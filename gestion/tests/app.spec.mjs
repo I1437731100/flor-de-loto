@@ -31,4 +31,9 @@ test("FL Equipo registra una operación en almacenamiento local",async({page})=>
  await page.locator('input[name="start"]').fill("09:00");
  await page.getByRole("button",{name:"Guardar inicio"}).click();
  await expect(page.getByText("En curso")).toBeVisible();
+ await page.locator('select[name="workOrder"]').selectOption({index:1});
+ await page.locator('select[name="item"]').selectOption({index:1});
+ await page.locator('input[name="quantity"]').fill("1");
+ await page.getByRole("button",{name:"Finalizar y guardar consumo"}).click();
+ await expect(page.getByText("Finalizado")).toBeVisible();
 });
