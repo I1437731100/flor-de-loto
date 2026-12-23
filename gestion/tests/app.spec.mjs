@@ -32,7 +32,7 @@ test("clientas acceden al flujo público y VIP sin módulos administrativos",asy
 });
 test("las tres entradas por perfil están separadas",async({page})=>{
  await page.goto("/gestion/clientas.html");
- await expect(page.getByRole("heading",{name:"Mi Flor de Loto"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Mi Flor de Loto",exact:true})).toBeVisible();
  await expect(page.getByRole("link",{name:"Web pública"})).toBeVisible();
  await expect(page.getByRole("link",{name:"Caja"})).toHaveCount(0);
  await page.goto("/gestion/app-equipo.html");
