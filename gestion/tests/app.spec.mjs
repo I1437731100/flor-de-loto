@@ -50,7 +50,7 @@ test("FL Equipo registra y cierra un servicio sin conexión",async({page,context
   sessionStorage.setItem("fl-test-seeded","1");
   sessionStorage.setItem("fl_gestion_session",JSON.stringify({token:"qa-offline-token",user:{id:91,username:"qa-staff",access_level:1,role:"staff",must_change_password:false},expires_at:"2099-01-01 00:00:00"}));
   await new Promise((resolve,reject)=>{
-   const req=indexedDB.open("flor-de-loto-gestion-v1",1);
+   const req=indexedDB.open("flor-de-loto-equipo-v1",1);
    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("workspace"))req.result.createObjectStore("workspace")};
    req.onerror=()=>reject(req.error);
    req.onsuccess=()=>{
