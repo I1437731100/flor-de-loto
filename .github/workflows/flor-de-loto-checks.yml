@@ -87,6 +87,7 @@ jobs:
         working-directory: gestion
         run: |
           npm install
+          node scripts/prepare-web.mjs
           npx cap add android
           npx cap sync android
           node scripts/generate-icons.mjs android/app/src/main/res
