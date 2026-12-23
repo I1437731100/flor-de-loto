@@ -71,6 +71,32 @@ const body='<section class="card"><h2>Crear cuenta de acceso</h2><p class="muted
 shell("Equipo","Administra cuentas, solicitudes VIP y auditoría operativa.",body);
 loadTeamAdmin();
 }
+
+async function ownerFetch(path,method="GET",body=null){
+if(!API_BASE||!session?.token)throw Error("Inicia sesión como propietaria.");
+const options={method,headers:{"Accept":"application/json","Authorization":"Bearer "+session.token}};
+if(body){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
+const r=await fetch(API_BASE+path,options),data=await r.json().catch(()=>({}));
+if(!r.ok)throw Error(data.error||"La operación no pudo completarse.");
+return data;
+}
+async function loadTeamAdmin(){
+const ids=["team-account-list","vip-request-list","vip-reset-list","staff-operation-list"];
+if(!API_BASE||!session?.token){for(const id of ids){const el=$("#"+id);if(el)el.textContent="Inicia sesión con una cuenta autorizada de Dirección."}return}
+try{
+const results=await Promise.all([ownerFetch("/users"),ownerFetch("/vip/requests"),ownerFetch("/vip/password-reset-requests"),ownerFetch("/staff/operations")]);
+const u=results[0],v=results[1],r=results[2],o=results[3];
+const userRows=(u.users||[]).map(x=>"<tr><td>"+esc(x.username)+"</td><td>"+esc(x.access_level)+"</td><td>"+(x.active?"Activa":"Inactiva")+"</td><td>"+(x.must_change_password?"Cambio pendiente":"—")+"</td></tr>");
+$("#team-account-list").innerHTML=table(["Usuario","Nivel","Estado","Contraseña"],userRows);
+const vipRows=(v.requests||[]).map(x=>"<tr><td>"+esc(x.full_name)+"</td><td>"+esc(x.phone)+"</td><td>"+esc(x.email)+"</td><td>"+esc(x.created_at)+"</td></tr>");
+$("#vip-request-list").innerHTML=table(["Clienta","Teléfono","Correo","Fecha"],vipRows);
+const resetRows=(r.requests||[]).map(x=>"<tr><td>"+esc(x.contact)+"</td><td>"+esc(x.created_at)+"</td><td>"+esc(x.status)+"</td></tr>");
+$("#vip-reset-list").innerHTML=table(["Contacto","Fecha","Estado"],resetRows);
+const opRows=(o.batches||[]).map(x=>"<tr><td>"+esc(x.username)+"</td><td>"+esc(x.batch_id)+"</td><td>"+esc(x.status)+"</td><td>"+esc(x.created_at)+"</td></tr>");
+$("#staff-operation-list").innerHTML=table(["Trabajadora","Lote","Estado","Fecha"],opRows);
+}catch(err){for(const id of ids){const el=$("#"+id);if(el)el.textContent=err.message}}
+}
+
 function reports(){const currencies=[...new Set(state.transactions.map(x=>x.currency))];const rows=currencies.map(c=>{const income=state.transactions.filter(x=>x.currency===c&&x.type==="income").reduce((a,x)=>a+Number(x.amount),0),expense=state.transactions.filter(x=>x.currency===c&&x.type==="expense").reduce((a,x)=>a+Number(x.amount),0);return "<tr><td>"+c+"</td><td>"+money(income,c)+"</td><td>"+money(expense,c)+"</td><td>"+money(income-expense,c)+"</td></tr>"});shell("Informes","Consulta cifras separadas por moneda y revisa el historial de cambios.",'<section class="card"><h2>Resumen financiero</h2>'+table(["Moneda","Ingresos","Gastos","Diferencia"],rows)+'</section><section class="card" style="margin-top:15px"><h2>Registro de auditoría</h2>'+table(["Fecha","Acción","Detalle"],state.audit.slice(0,100).map(x=>"<tr><td>"+esc(x.at.slice(0,16).replace("T"," "))+"</td><td>"+esc(x.action)+"</td><td>"+esc(x.detail)+"</td></tr>"))+'</section>')}
 function bind(form,fn){const el=$("#"+form);if(el)el.addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(el).entries());await fn(d);el.reset();await persist();location.reload()})}
 function bindForms(){
