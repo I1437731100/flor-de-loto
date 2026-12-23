@@ -1,12 +1,14 @@
 
-# FL Gestión · producto modular offline-first
+# FL Gestión · tres interfaces HTML offline-first
 
 Primera entrega técnica de la aplicación de gestión para Flor de Loto. Se integra como ruta `/gestion/` del mismo sitio que contiene la web pública, sin sustituir ni modificar el `index.html` principal.
 
 ## Productos incluidos
 
 - PWA instalable con icono propio y caché de los módulos.
-- Ocho pantallas HTML separadas: Inicio, Citas, Clientas, Caja, Servicios, Inventario, Equipo e Informes.
+- Tres entradas HTML diferenciadas: `clientas.html`, `app-equipo.html` y `direccion.html`.
+- Módulos operativos compartidos: Citas, Clientas, Operaciones, Servicios e Inventario para el equipo; Caja, Servicios, Inventario, Equipo e Informes para Dirección.
+- Entrada pública de clientas con acceso a la web y solicitud de citas.
 - Base de datos local IndexedDB compartida entre pantallas.
 - Cola de cambios pendientes y sincronización manual con el contrato existente de FL Core.
 - Proyecto Capacitor preparado para compilar una APK Android de prueba.
@@ -54,10 +56,14 @@ El Worker de producción permite CORS únicamente desde el origen oficial `https
 ## Límites de esta versión
 
 - Las operaciones locales se guardan en IndexedDB; no necesitan Internet.
+- La navegación separa las interfaces, pero la autorización real debe aplicarse en el servidor; no basta con ocultar enlaces o campos.
+- La solicitud pública de cita usa el endpoint existente y queda pendiente de aprobación. El registro de cuenta VIP todavía requiere endpoints específicos de alta, verificación, inicio de sesión, recuperación y aprobación; la interfaz no guarda contraseñas.
+- FL Equipo ya dispone de un registro local inicial de inicio de servicio; el endpoint de sincronización limitada por trabajadora y la asignación de citas deben implementarse antes de usarlo en producción.
+- El almacenamiento local no equivale a un respaldo seguro: falta implementar exportación cifrada y restauración controlada.
 - La PWA cachea sus ocho pantallas y recursos.
 - La sincronización requiere sesión online válida y un Worker operativo.
 - Los roles se registran para planificación, pero la autorización de servidor debe completarse y probarse antes de producción.
-- No se ha habilitado registro de clientas VIP, pagos, mensajes ni datos sensibles.
+- No se ha habilitado el registro de cuentas VIP ni pagos de clientas.
 - No se promete sincronización en segundo plano de Android; se ofrecen sincronización manual y al recuperar conexión.
 - La caja no debe usarse como libro oficial hasta validar cierres, moneda, auditoría y concurrencia en FL Core.
 
