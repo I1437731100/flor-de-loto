@@ -955,50 +955,36 @@ async function handle(req, env) {
     if (!(await requestBucket(req, env, "public-booking", 8, 15))) return reply(req, env, { error: "Demasiadas solicitudes desde esta conexión. Inténtalo más tarde." }, 429);
     const body = await readBody(req);
     if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
-
-    const customerName = String(body.customer_name || "").trim();
-    const phone = String(body.phone || "").trim();
-    const email = String(body.email || "").trim();
-    const serviceId = String(body.service_id || "").trim();
-    const preferredDate = String(body.preferred_date || "").trim();
-    const preferredTime = String(body.preferred_time || "").trim();
-    const notes = String(body.notes || "").trim();
-    const consent = body.consent === true;
-
-    if (!customerName || customerName.length > 120 ||
-        !phone || phone.length > 30 ||
-        !/^\+?[0-9 ()-]{7,20}$/.test(phone) ||
-        !validEmail(email) || !serviceId || serviceId.length > 80 ||
-        !validFutureDate(preferredDate) ||
-        preferredTime.length > 80 || notes.length > 1000 || !consent) {
-      return reply(req, env, { error: "Revisa los datos obligatorios y el consentimiento." }, 400);
+    const customerName=String(body.customer_name||"").trim(), phone=String(body.phone||"").trim();
+    const email=String(body.email||"").trim(), serviceId=String(body.service_id||"").trim();
+    const preferredDate=String(body.preferred_date||"").trim(), preferredTime=String(body.preferred_time||"").trim();
+    const notes=String(body.notes||"").trim(), clientRequestId=String(body.client_request_id||"").trim();
+    if(!customerName||customerName.length>120||!phone||phone.length>30||! /^[+]?[0-9 ()-]{7,20}$/.test(phone)||
+       !validEmail(email)||!serviceId||serviceId.length>80||!validFutureDate(preferredDate)||
+       preferredTime.length>80||notes.length>1000||body.consent!==true||
+       (clientRequestId&&!/^[A-Za-z0-9_-]{8,100}$/.test(clientRequestId))){
+      return reply(req,env,{error:"Revisa los datos obligatorios y el consentimiento."},400);
     }
-
-    const service = await env.DB.prepare(`
-      SELECT id FROM services
-      WHERE CAST(id AS TEXT) = ? OR name = ? COLLATE NOCASE
-      LIMIT 1
-    `).bind(serviceId, serviceId).first();
-    if (!service) {
-      return reply(req, env, { error: "El servicio seleccionado ya no está disponible." }, 400);
+    const service=await env.DB.prepare("SELECT id FROM services WHERE CAST(id AS TEXT)=? OR name=? COLLATE NOCASE LIMIT 1").bind(serviceId,serviceId).first();
+    if(!service)return reply(req,env,{error:"El servicio seleccionado ya no está disponible."},400);
+    if(clientRequestId){
+      const prior=await env.DB.prepare("SELECT id,status,customer_name,phone,email,service_id,preferred_date,preferred_time,notes FROM booking_requests WHERE client_request_id=?").bind(clientRequestId).first();
+      if(prior){
+        const same=prior.customer_name===customerName&&prior.phone===phone&&String(prior.email||"")===email&&Number(prior.service_id)===Number(service.id)&&prior.preferred_date===preferredDate&&String(prior.preferred_time||"")===preferredTime&&String(prior.notes||"")===notes;
+        if(!same)return reply(req,env,{error:"El identificador de solicitud ya fue utilizado con otros datos."},409);
+        return reply(req,env,{ok:true,duplicate:true,request_id:prior.id,status:prior.status,message:"Esta solicitud ya había sido recibida."},200);
+      }
     }
-
-    const result = await env.DB.prepare(`
-      INSERT INTO booking_requests (
-        customer_name, phone, email, service_id, preferred_date,
-        preferred_time, notes, consent, status, source, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'pending_approval', 'web-fl-public', datetime('now'))
-    `).bind(customerName, phone, email || null, service.id,
-      preferredDate, preferredTime, notes || null).run();
-
-    return reply(req, env, {
-      ok: true,
-      request_id: result.meta?.last_row_id || null,
-      status: "pending_approval",
-      message: "Solicitud recibida; la cita queda pendiente de aprobación."
-    }, 201);
+    const result=await env.DB.prepare("INSERT OR IGNORE INTO booking_requests (client_request_id,customer_name,phone,email,service_id,preferred_date,preferred_time,notes,consent,status,source,created_at) VALUES (?,?,?,?,?,?,?,?,1,'pending_approval','web-fl-public',datetime('now'))").bind(clientRequestId||null,customerName,phone,email||null,service.id,preferredDate,preferredTime,notes||null).run();
+    let savedId=result.meta?.last_row_id||null;
+    if(clientRequestId){
+      const saved=await env.DB.prepare("SELECT id,status FROM booking_requests WHERE client_request_id=?").bind(clientRequestId).first();
+      if(!saved)return reply(req,env,{error:"No se pudo guardar la solicitud."},409);
+      savedId=saved.id;
+      if(Number(result.meta?.changes||0)===0)return reply(req,env,{ok:true,duplicate:true,request_id:saved.id,status:saved.status,message:"Esta solicitud ya había sido recibida."},200);
+    }
+    return reply(req,env,{ok:true,request_id:savedId,status:"pending_approval",message:"Solicitud recibida; la cita queda pendiente de aprobación."},201);
   }
-
 
   // VIP: registro con aprobación manual, acceso y recuperación asistida.
   if (path === "/vip/register" && req.method === "POST") {
