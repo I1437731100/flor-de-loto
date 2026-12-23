@@ -42,6 +42,7 @@ const serviceResponse = await fetch(API + "/public/services", { headers: { Origi
 assert.equal(serviceResponse.status, 200, "public service catalog should be available");
 const serviceData = await serviceResponse.json();
 assert.ok(serviceData.services?.length, "staging should contain at least one active service");
+const bookingDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0,10);
 const bookingResponse = await fetch(API + "/public/booking-requests", {
   method: "POST",
   headers: headers(),
@@ -50,7 +51,7 @@ const bookingResponse = await fetch(API + "/public/booking-requests", {
     phone: "+535" + String(Date.now()).slice(-7),
     email: "booking-test-" + Date.now() + "@example.test",
     service_id: serviceData.services[0].id,
-    preferred_date: "2026-12-29",
+    preferred_date: bookingDate,
     preferred_time: "10:30",
     notes: "Solicitud de prueba de integración",
     consent: true
