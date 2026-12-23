@@ -952,6 +952,7 @@ async function handle(req, env) {
 
   // SOLICITUD PÚBLICA: nunca confirma una cita ni revela agenda.
   if (path === "/public/booking-requests" && req.method === "POST") {
+    if (!(await requestBucket(req, env, "public-booking", 8, 15))) return reply(req, env, { error: "Demasiadas solicitudes desde esta conexión. Inténtalo más tarde." }, 429);
     const body = await readBody(req);
     if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
 
