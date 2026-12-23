@@ -53,6 +53,17 @@ jobs:
         run: npm test
       - name: Run business-rule simulations
         run: npm run test:sim
+      - name: Package PWA source
+        run: |
+          mkdir -p ../dist
+          zip -r ../dist/FL-Gestion-PWA.zip . -x "node_modules/*" "test-results/*" "playwright-report/*"
+      - name: Upload PWA package
+        uses: actions/upload-artifact@v4
+        with:
+          name: FL-Gestion-PWA-source
+          path: dist/FL-Gestion-PWA.zip
+          if-no-files-found: error
+          retention-days: 30
 
   fl-gestion-android-debug:
     if: github.event_name == 'pull_request'
