@@ -1,77 +1,50 @@
+# Flor de Loto · interfaces HTML offline-first
 
-# FL Gestión · tres interfaces HTML offline-first
+Esta carpeta añade las interfaces privadas de FL Gestión bajo `/gestion/`. No sustituye el sitio público ni modifica su página principal.
 
-Primera entrega técnica de la aplicación de gestión para Flor de Loto. Se integra como ruta `/gestion/` del mismo sitio que contiene la web pública, sin sustituir ni modificar el `index.html` principal.
+## Entradas
 
-## Productos incluidos
+- `clientas.html`: acceso a la web pública y solicitud de citas.
+- `app-equipo.html`: área de trabajo de las trabajadoras.
+- `direccion.html`: panel de administración de la propietaria.
+- `operaciones.html`: registro local del inicio de servicios.
 
-- PWA instalable con icono propio y caché de los módulos.
-- Tres entradas HTML diferenciadas: `clientas.html`, `app-equipo.html` y `direccion.html`.
-- Módulos operativos compartidos: Citas, Clientas, Operaciones, Servicios e Inventario para el equipo; Caja, Servicios, Inventario, Equipo e Informes para Dirección.
-- Entrada pública de clientas con acceso a la web y solicitud de citas.
-- Base de datos local IndexedDB compartida entre pantallas.
-- Cola de cambios pendientes y sincronización manual con el contrato existente de FL Core.
-- Proyecto Capacitor preparado para compilar una APK Android de prueba.
-- Simulaciones automatizadas con Playwright y Node.
+Las pantallas existentes de agenda, clientas, servicios, inventario, caja, equipo e informes se reutilizan agrupadas según el perfil.
 
-## Ejecutar localmente
+## Uso
 
-Desde esta carpeta:
+Publicar la carpeta bajo el mismo origen HTTPS del sitio. Desde Android o una computadora, abrir la URL correspondiente con un navegador moderno. No se requiere APK ni instalación desde una tienda. La PWA guarda su carcasa y los datos locales mediante Service Worker e IndexedDB.
+
+## Persistencia y sincronización
+
+- Los registros de gestión y las operaciones se guardan primero en IndexedDB en el dispositivo.
+- Las solicitudes de cita de clientas pueden quedar en cola local y enviarse cuando vuelva Internet.
+- El endpoint público existente recibe las solicitudes y las deja pendientes de aprobación; no confirma citas automáticamente.
+- La sincronización de Dirección usa el contrato actual de FL Core y control de revisión para evitar sobrescribir cambios remotos.
+- La sincronización específica de FL Equipo todavía debe implementarse como endpoint limitado por trabajadora. No se debe conceder al equipo acceso a `/management/state`.
+- Los datos locales permanecen en el dispositivo mientras no se confirme una sincronización; el indicador de pendiente no equivale a respaldo.
+
+## Alta VIP
+
+El Worker actual no contiene todavía endpoints de registro, inicio de sesión, recuperación y aprobación de cuentas VIP. Por seguridad, la interfaz no almacena contraseñas ni presenta una solicitud como cuenta creada. El flujo VIP se completará en el backend antes de habilitarlo a clientas reales.
+
+## Seguridad y estado
+
+La separación de enlaces mejora la experiencia, pero ocultar módulos en HTML no constituye autorización. Antes de uso real deben completarse y probarse:
+- autorización por rol y por operación en el servidor;
+- acceso offline tras autenticación previa y bloqueo local;
+- cifrado de datos locales y de las copias de seguridad;
+- exportación, restauración y auditoría de acciones offline;
+- sincronización de operaciones del equipo con idempotencia y resolución de conflictos;
+- pruebas multi-dispositivo, pérdida de conexión y recuperación.
+
+Esta rama es una versión de validación. No introducir datos personales reales ni utilizarla como caja oficial hasta cerrar esas tareas.
+
+## Desarrollo local
 
 ```bash
 npm install
 npm run serve
-```
-
-Abrir `http://127.0.0.1:4173/gestion/`.
-
-Para pruebas:
-
-```bash
-npx playwright install --with-deps chromium
 npm test
 npm run test:sim
 ```
-
-## Instalación PWA
-
-Publicar la carpeta `gestion/` bajo HTTPS. Abrir `/gestion/` desde Chrome en Android y elegir «Instalar aplicación» o «Añadir a pantalla de inicio». La primera carga debe completarse con conexión para almacenar la carcasa offline.
-
-## APK de prueba
-
-El workflow prepara primero un directorio `www/` con solo los ocho HTML, JavaScript, CSS, Service Worker, manifiesto e icono; excluye dependencias, pruebas y documentación del APK. Después compila `android/app/build/outputs/apk/debug/app-debug.apk` y lo publica como artefacto descargable. Es un APK debug firmado con la clave de depuración de Android, adecuado para pruebas controladas, no para distribución comercial. Una APK release requiere una clave de firma privada protegida como secreto del repositorio.
-
-## Contrato de sincronización detectado
-
-La web final contiene un cliente FL Core que usa:
-
-- `POST /auth/login` con `username`, `password` y `device_label`.
-- `GET /management/state` con `Authorization: Bearer <token>`.
-- `PUT /management/state` con `{ revision, state }`.
-
-La nueva aplicación guarda su espacio de datos en `state.flPwa`, preservando las demás propiedades del estado compartido. Antes de escribir, compara la copia remota con la última copia base; ante divergencia no sobrescribe: conserva los datos locales y muestra conflicto.
-
-El Worker de producción permite CORS únicamente desde el origen oficial `https://flor-de-loto-d0q.pages.dev`. La aplicación desactiva deliberadamente el login y la sincronización en cualquier vista previa (`*.pages.dev` con alias de rama) para impedir que pruebas experimentales accedan a datos reales. La APK detecta el runtime nativo y usa el puente `CapacitorHttp` habilitado en su configuración; este transporte debe probarse en un Android físico antes de la puesta en producción.
-
-## Límites de esta versión
-
-- Las operaciones locales se guardan en IndexedDB; no necesitan Internet.
-- La navegación separa las interfaces, pero la autorización real debe aplicarse en el servidor; no basta con ocultar enlaces o campos.
-- La solicitud pública de cita usa el endpoint existente y queda pendiente de aprobación. El registro de cuenta VIP todavía requiere endpoints específicos de alta, verificación, inicio de sesión, recuperación y aprobación; la interfaz no guarda contraseñas.
-- FL Equipo ya dispone de un registro local inicial de inicio de servicio; el endpoint de sincronización limitada por trabajadora y la asignación de citas deben implementarse antes de usarlo en producción.
-- El almacenamiento local no equivale a un respaldo seguro: falta implementar exportación cifrada y restauración controlada.
-- La PWA cachea sus ocho pantallas y recursos.
-- La sincronización requiere sesión online válida y un Worker operativo.
-- Los roles se registran para planificación, pero la autorización de servidor debe completarse y probarse antes de producción.
-- No se ha habilitado el registro de cuentas VIP ni pagos de clientas.
-- No se promete sincronización en segundo plano de Android; se ofrecen sincronización manual y al recuperar conexión.
-- La caja no debe usarse como libro oficial hasta validar cierres, moneda, auditoría y concurrencia en FL Core.
-
-## Simulaciones cubiertas
-
-1. Carga del mes ficticio.
-2. Persistencia después de recargar.
-3. Registro de cobro offline.
-4. Separación de CUP y USD.
-5. Detección de cita confirmada en el mismo horario.
-6. Detección de cambio remoto antes de sobrescribir.
