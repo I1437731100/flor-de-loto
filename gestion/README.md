@@ -49,7 +49,7 @@ La web final contiene un cliente FL Core que usa:
 
 La nueva aplicación guarda su espacio de datos en `state.flPwa`, preservando las demás propiedades del estado compartido. Antes de escribir, compara la copia remota con la última copia base; ante divergencia no sobrescribe: conserva los datos locales y muestra conflicto.
 
-El Worker de producción permite CORS únicamente desde el origen oficial `https://flor-de-loto-d0q.pages.dev`. La aplicación desactiva deliberadamente el login y la sincronización en cualquier vista previa (`*.pages.dev` con alias de rama) para impedir que pruebas experimentales accedan a datos reales. Al publicar la aplicación bajo el origen oficial, el adaptador puede usar el Worker existente. Esta entrega no crea cuentas ni modifica la configuración del Worker.
+El Worker de producción permite CORS únicamente desde el origen oficial `https://flor-de-loto-d0q.pages.dev`. La aplicación desactiva deliberadamente el login y la sincronización en cualquier vista previa (`*.pages.dev` con alias de rama) para impedir que pruebas experimentales accedan a datos reales. La APK detecta el runtime nativo y usa el puente `CapacitorHttp` habilitado en su configuración; este transporte debe probarse en un Android físico antes de la puesta en producción.
 
 ## Límites de esta versión
 
