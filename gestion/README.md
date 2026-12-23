@@ -1,0 +1,71 @@
+
+# FL Gestión · producto modular offline-first
+
+Primera entrega técnica de la aplicación de gestión para Flor de Loto. Se integra como ruta `/gestion/` del mismo sitio que contiene la web pública, sin sustituir ni modificar el `index.html` principal.
+
+## Productos incluidos
+
+- PWA instalable con icono propio y caché de los módulos.
+- Ocho pantallas HTML separadas: Inicio, Citas, Clientas, Caja, Servicios, Inventario, Equipo e Informes.
+- Base de datos local IndexedDB compartida entre pantallas.
+- Cola de cambios pendientes y sincronización manual con el contrato existente de FL Core.
+- Proyecto Capacitor preparado para compilar una APK Android de prueba.
+- Simulaciones automatizadas con Playwright y Node.
+
+## Ejecutar localmente
+
+Desde esta carpeta:
+
+```bash
+npm install
+npm run serve
+```
+
+Abrir `http://127.0.0.1:4173/gestion/`.
+
+Para pruebas:
+
+```bash
+npx playwright install --with-deps chromium
+npm test
+npm run test:sim
+```
+
+## Instalación PWA
+
+Publicar la carpeta `gestion/` bajo HTTPS. Abrir `/gestion/` desde Chrome en Android y elegir «Instalar aplicación» o «Añadir a pantalla de inicio». La primera carga debe completarse con conexión para almacenar la carcasa offline.
+
+## APK de prueba
+
+El workflow de GitHub Actions compila `android/app/build/outputs/apk/debug/app-debug.apk` y lo publica como artefacto descargable. Es un APK debug firmado con la clave de depuración de Android, adecuado para pruebas controladas, no para distribución comercial. Una APK release requiere una clave de firma privada protegida como secreto del repositorio.
+
+## Contrato de sincronización detectado
+
+La web final contiene un cliente FL Core que usa:
+
+- `POST /auth/login` con `username`, `password` y `device_label`.
+- `GET /management/state` con `Authorization: Bearer <token>`.
+- `PUT /management/state` con `{ revision, state }`.
+
+La nueva aplicación guarda su espacio de datos en `state.flPwa`, preservando las demás propiedades del estado compartido. Antes de escribir, compara la copia remota con la última copia base; ante divergencia no sobrescribe: conserva los datos locales y muestra conflicto.
+
+El endpoint y sus permisos CORS deben validarse en el Worker real antes de usar información del negocio. Esta entrega no crea cuentas ni modifica la configuración del Worker.
+
+## Límites de esta versión
+
+- Las operaciones locales se guardan en IndexedDB; no necesitan Internet.
+- La PWA cachea sus ocho pantallas y recursos.
+- La sincronización requiere sesión online válida y un Worker operativo.
+- Los roles se registran para planificación, pero la autorización de servidor debe completarse y probarse antes de producción.
+- No se ha habilitado registro de clientas VIP, pagos, mensajes ni datos sensibles.
+- No se promete sincronización en segundo plano de Android; se ofrecen sincronización manual y al recuperar conexión.
+- La caja no debe usarse como libro oficial hasta validar cierres, moneda, auditoría y concurrencia en FL Core.
+
+## Simulaciones cubiertas
+
+1. Carga del mes ficticio.
+2. Persistencia después de recargar.
+3. Registro de cobro offline.
+4. Separación de CUP y USD.
+5. Detección de cita confirmada en el mismo horario.
+6. Detección de cambio remoto antes de sobrescribir.
