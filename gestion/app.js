@@ -21,6 +21,7 @@ const role=document.body.dataset.role||new URLSearchParams(location.search).get(
 function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(role==="staff"?"flor-de-loto-equipo-v1":role==="client"?"flor-de-loto-clientas-v1":DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE)};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function getRecord(key){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readonly"),r=t.objectStore(STORE).get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function putRecord(key,value){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readwrite");t.objectStore(STORE).put(value,key);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}
+function deleteRecord(key){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readwrite");t.objectStore(STORE).delete(key);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}
 async function persist(){if(role==="staff"||role==="client"){await putRecord("state",state);updateStatus();return}meta.pending=true;await putRecord("state",state);await putRecord("sync",meta);updateStatus()}
 function audit(action,detail){state.audit.unshift({id:id(),at:new Date().toISOString(),action,detail,user:"Dispositivo local"});if(state.audit.length>1500)state.audit.length=1500}
 function updateStatus(){const e=$("#connection-status");if(!e)return;const online=navigator.onLine,pending=role==="staff"?(state.pendingStaffOperations||[]).length>0:meta.pending;e.textContent=online?(pending?"Pendiente de sincronizar":"Con conexión"):"Sin Internet · Guardado en este dispositivo";e.className="status"+(online&&!pending?"":" offline");const s=$("#sync-note");if(s)s.textContent=pending?"Hay operaciones guardadas en este dispositivo que todavía no están confirmadas por el servidor.":"El almacenamiento local está activo."}
@@ -231,6 +232,28 @@ if(!put.ok)throw Error(result.error||"El servidor rechazó la actualización (HT
 meta={baseRevision:Number(result.revision),baseSnapshot:JSON.parse(JSON.stringify(state)),pending:false};
 await putRecord("sync",meta);updateStatus();alert("Sincronización confirmada por FL Core.");
 }catch(e){alert("No se pudo sincronizar: "+e.message+"\nLos datos locales permanecen guardados.");}}
+async function saveOfflineCredential(username,password,activeSession){
+try{
+const iterations=250000,salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
+const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+const payload=JSON.stringify({token:activeSession.token,user:activeSession.user,expires_at:activeSession.expires_at});
+const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(payload));
+await putRecord("offlineAuth",{version:1,username:String(username).toLowerCase(),salt:Array.from(salt),iv:Array.from(iv),cipher:Array.from(new Uint8Array(encrypted)),iterations,updatedAt:new Date().toISOString()});
+}catch(err){console.warn("No se pudo preparar el acceso offline cifrado:",err)}
+}
+async function unlockOfflineCredential(username,password){
+try{
+const record=await getRecord("offlineAuth");if(!record||record.version!==1||record.username!==String(username).toLowerCase())return null;
+const salt=new Uint8Array(record.salt),iv=new Uint8Array(record.iv),cipher=new Uint8Array(record.cipher);
+const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
+const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:Number(record.iterations)||250000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["decrypt"]);
+const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,cipher);
+const value=JSON.parse(new TextDecoder().decode(plain));
+if(!value.token||!value.user)return null;
+return {token:value.token,user:value.user,expires_at:value.expires_at,offline:true};
+}catch{return null}
+}
 async function login(e){
 e.preventDefault();const out=$("#login-result");if(!API_BASE){out.textContent="No hay conexión segura con el servidor en este entorno.";return}
 const d=Object.fromEntries(new FormData(e.target).entries());
