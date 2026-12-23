@@ -69,7 +69,7 @@ function inventory(){shell("Inventario","Control básico de existencias y movimi
 function team(){
 const body='<section class="card"><h2>Crear cuenta de acceso</h2><p class="muted">La contraseña temporal se muestra una sola vez y debe entregarse en privado.</p><form id="staff-account-form" class="form"><div class="field"><label>Usuario</label><input name="username" minlength="3" maxlength="40" required></div><div class="field"><label>Correo opcional</label><input name="email" type="email"></div><div class="field"><label>Nivel</label><select name="access_level"><option value="1">Trabajadora</option><option value="2">Gestión</option></select></div><div class="field full"><button class="btn primary">Crear cuenta</button></div></form><p id="team-result" class="muted"></p></section><section class="card" style="margin-top:15px"><h2>Cuentas del equipo</h2><div id="team-account-list">Cargando…</div></section><section class="card" style="margin-top:15px"><h2>Solicitudes VIP</h2><div id="vip-request-list">Cargando…</div></section><section class="card" style="margin-top:15px"><h2>Recuperaciones VIP</h2><div id="vip-reset-list">Cargando…</div></section><section class="card" style="margin-top:15px"><h2>Auditoría del equipo</h2><div id="staff-operation-list">Cargando…</div></section>';
 shell("Equipo","Administra cuentas, solicitudes VIP y auditoría operativa.",body);
-loadTeamAdmin();
+$("#staff-account-form")?.addEventListener("submit",createStaffAccount);$("#team-account-list")?.addEventListener("click",manageStaffAccount);$("#vip-request-list")?.addEventListener("click",reviewVipAccount);$("#vip-reset-list")?.addEventListener("click",resetVipAccount);loadTeamAdmin();
 }
 
 async function ownerFetch(path,method="GET",body=null){
@@ -80,18 +80,35 @@ const r=await fetch(API_BASE+path,options),data=await r.json().catch(()=>({}));
 if(!r.ok)throw Error(data.error||"La operación no pudo completarse.");
 return data;
 }
+async function createStaffAccount(e){
+e.preventDefault();const out=$("#team-result"),form=e.target,d=Object.fromEntries(new FormData(form).entries());d.access_level=Number(d.access_level);
+try{const v=await ownerFetch("/users","POST",d);out.textContent="Cuenta "+v.user.username+" creada. Contraseña temporal (solo se muestra ahora): "+v.temporary_password+". Entrégala en privado.";form.reset();loadTeamAdmin()}catch(err){out.textContent=err.message}
+}
+async function manageStaffAccount(e){
+const b=e.target.closest("button[data-action]");if(!b)return;
+try{const id=b.dataset.id,action=b.dataset.action,path="/users/"+id+(action==="reset"?"/reset-password":action==="deactivate"?"/deactivate":"/activate");const v=await ownerFetch(path,"POST");$("#team-result").textContent=action==="reset"?"Contraseña temporal: "+v.temporary_password+". Entrégala en privado.":(v.message||"Cuenta actualizada.");loadTeamAdmin()}catch(err){$("#team-result").textContent=err.message}
+}
+async function reviewVipAccount(e){
+const b=e.target.closest("button[data-action]");if(!b)return;
+try{await ownerFetch("/vip/requests/"+b.dataset.id+"/"+b.dataset.action,"POST");$("#team-result").textContent=b.dataset.action==="approve"?"Cuenta VIP aprobada y vinculada a la ficha de clienta.":"Solicitud VIP rechazada.";loadTeamAdmin()}catch(err){$("#team-result").textContent=err.message}
+}
+async function resetVipAccount(e){
+const b=e.target.closest("button[data-action='reset']");if(!b)return;
+if(!confirm("Confirma que verificaste la identidad de la clienta por un canal independiente."))return;
+try{const v=await ownerFetch("/vip/password-reset-requests/"+b.dataset.id+"/reset","POST");$("#team-result").textContent="Contraseña temporal VIP: "+v.temporary_password+". Entrégala en privado y solicita que la cambie al entrar.";loadTeamAdmin()}catch(err){$("#team-result").textContent=err.message}
+}
 async function loadTeamAdmin(){
 const ids=["team-account-list","vip-request-list","vip-reset-list","staff-operation-list"];
 if(!API_BASE||!session?.token){for(const id of ids){const el=$("#"+id);if(el)el.textContent="Inicia sesión con una cuenta autorizada de Dirección."}return}
 try{
 const results=await Promise.all([ownerFetch("/users"),ownerFetch("/vip/requests"),ownerFetch("/vip/password-reset-requests"),ownerFetch("/staff/operations")]);
 const u=results[0],v=results[1],r=results[2],o=results[3];
-const userRows=(u.users||[]).map(x=>"<tr><td>"+esc(x.username)+"</td><td>"+esc(x.access_level)+"</td><td>"+(x.active?"Activa":"Inactiva")+"</td><td>"+(x.must_change_password?"Cambio pendiente":"—")+"</td></tr>");
-$("#team-account-list").innerHTML=table(["Usuario","Nivel","Estado","Contraseña"],userRows);
-const vipRows=(v.requests||[]).map(x=>"<tr><td>"+esc(x.full_name)+"</td><td>"+esc(x.phone)+"</td><td>"+esc(x.email)+"</td><td>"+esc(x.created_at)+"</td></tr>");
-$("#vip-request-list").innerHTML=table(["Clienta","Teléfono","Correo","Fecha"],vipRows);
-const resetRows=(r.requests||[]).map(x=>"<tr><td>"+esc(x.contact)+"</td><td>"+esc(x.created_at)+"</td><td>"+esc(x.status)+"</td></tr>");
-$("#vip-reset-list").innerHTML=table(["Contacto","Fecha","Estado"],resetRows);
+const userRows=(u.users||[]).map(x=>"<tr><td>"+esc(x.username)+"</td><td>"+esc(x.access_level)+"</td><td>"+(x.active?"Activa":"Inactiva")+"</td><td>"+(x.must_change_password?"Cambio pendiente":"—")+"</td><td>"+(x.active?"<button class='btn danger' data-action='deactivate' data-id='"+x.id+"'>Desactivar</button>":"<button class='btn' data-action='activate' data-id='"+x.id+"'>Reactivar</button>")+" <button class='btn ghost' data-action='reset' data-id='"+x.id+"'>Restablecer</button></td></tr>");
+$("#team-account-list").innerHTML=table(["Usuario","Nivel","Estado","Contraseña","Acciones"],userRows);
+const vipRows=(v.requests||[]).map(x=>"<tr><td>"+esc(x.full_name)+"</td><td>"+esc(x.phone)+"</td><td>"+esc(x.email)+"</td><td>"+esc(x.created_at)+"</td><td><button class='btn primary' data-action='approve' data-id='"+x.id+"'>Aprobar</button> <button class='btn danger' data-action='reject' data-id='"+x.id+"'>Rechazar</button></td></tr>");
+$("#vip-request-list").innerHTML=table(["Clienta","Teléfono","Correo","Fecha","Revisión"],vipRows);
+const resetRows=(r.requests||[]).map(x=>"<tr><td>"+esc(x.contact)+"</td><td>"+esc(x.created_at)+"</td><td>"+esc(x.status)+"</td><td><button class='btn' data-action='reset' data-id='"+x.id+"'>Verificar y emitir temporal</button></td></tr>");
+$("#vip-reset-list").innerHTML=table(["Contacto","Fecha","Estado","Acción"],resetRows);
 const opRows=(o.batches||[]).map(x=>"<tr><td>"+esc(x.username)+"</td><td>"+esc(x.batch_id)+"</td><td>"+esc(x.status)+"</td><td>"+esc(x.created_at)+"</td></tr>");
 $("#staff-operation-list").innerHTML=table(["Trabajadora","Lote","Estado","Fecha"],opRows);
 }catch(err){for(const id of ids){const el=$("#"+id);if(el)el.textContent=err.message}}
