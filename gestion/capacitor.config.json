@@ -1,0 +1,11 @@
+{
+  "appId": "cu.flordeloto.gestion",
+  "appName": "FL Gestión",
+  "webDir": ".",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
