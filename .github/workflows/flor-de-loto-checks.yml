@@ -7,7 +7,11 @@ on:
   pull_request:
     branches:
       - main
+      - audit/flor-de-loto-2026-12-22
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   static-and-sqlite:
@@ -27,3 +31,61 @@ jobs:
         run: node scripts/check-flor-de-loto.mjs
       - name: Run D1-compatible SQLite smoke tests
         run: python3 scripts/test-worker-sqlite.py
+
+  fl-gestion-web-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gestion
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser simulations
+        run: npm test
+      - name: Run business-rule simulations
+        run: npm run test:sim
+
+  fl-gestion-android-debug:
+    if: github.event_name == 'pull_request'
+    needs: fl-gestion-web-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Generate Android project
+        working-directory: gestion
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+          node scripts/generate-icons.mjs android/app/src/main/res
+      - name: Build debug APK
+        working-directory: gestion/android
+        run: ./gradlew assembleDebug
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FL-Gestion-Android-debug
+          path: gestion/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
