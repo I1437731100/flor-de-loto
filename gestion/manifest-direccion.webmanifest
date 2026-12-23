@@ -1,0 +1,25 @@
+{
+  "id": "/gestion/direccion.html",
+  "name": "Flor de Loto · Dirección",
+  "short_name": "FL Dirección",
+  "description": "Administración y control del salón Flor de Loto.",
+  "start_url": "./direccion.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0710",
+  "theme_color": "#0b0710",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./assets/fl-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity"
+  ]
+}
