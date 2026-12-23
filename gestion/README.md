@@ -7,7 +7,7 @@ Esta carpeta añade las interfaces privadas de FL Gestión bajo `/gestion/`. No 
 - `clientas.html`: acceso a la web pública y solicitud de citas.
 - `app-equipo.html`: área de trabajo de las trabajadoras.
 - `direccion.html`: panel de administración de la propietaria.
-- `operaciones.html`: registro local del inicio de servicios.
+- `operaciones.html`: registro local de inicio y cierre de servicios, con consumo de inventario.
 
 Las pantallas existentes de agenda, clientas, servicios, inventario, caja, equipo e informes se reutilizan agrupadas según el perfil.
 
@@ -19,7 +19,7 @@ Publicar la carpeta bajo el mismo origen HTTPS del sitio. Desde Android o una co
 
 - Los registros de gestión y las operaciones se guardan primero en IndexedDB en el dispositivo.
 - Las solicitudes de cita de clientas pueden quedar en cola local y enviarse cuando vuelva Internet.
-- El endpoint público existente recibe las solicitudes y las deja pendientes de aprobación; no confirma citas automáticamente.
+- El endpoint público existente recibe las solicitudes y las deja pendientes de aprobación; no confirma citas automáticamente. FL Equipo registra localmente inicio/cierre de servicios y descuento de existencias.
 - La sincronización de Dirección usa el contrato actual de FL Core y control de revisión para evitar sobrescribir cambios remotos.
 - La sincronización específica de FL Equipo todavía debe implementarse como endpoint limitado por trabajadora. No se debe conceder al equipo acceso a `/management/state`.
 - Los datos locales permanecen en el dispositivo mientras no se confirme una sincronización; el indicador de pendiente no equivale a respaldo.
