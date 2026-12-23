@@ -28,7 +28,7 @@ El personal recibe del servidor solo el catálogo operativo, agenda, clientas b�
 - El personal registra inicios y cierres de servicio localmente. Al finalizar puede registrar productos consumidos.
 - El token de sesión del personal/Dirección puede conservarse cifrado localmente con AES-GCM y una clave derivada de la contraseña mediante PBKDF2. No se guarda la contraseña en claro.
 - Las operaciones pendientes se envían al recuperar conexión mediante lotes idempotentes y control de revisión. Si hay conflicto, los datos locales se conservan.
-- Clientas pueden dejar solicitudes de cita en cola local; al volver Internet se envían al servidor y quedan pendientes de aprobación. Dirección puede revisarlas desde Agenda; primero registra la cita manualmente en la agenda y luego marca la solicitud como atendida o la rechaza.
+- Clientas pueden dejar solicitudes de cita en cola local con un identificador idempotente; al volver Internet se reintentan sin duplicar la solicitud. Dirección puede revisarlas desde Agenda; primero registra la cita manualmente en la agenda y luego marca la solicitud como atendida o la rechaza.
 - Las contraseñas VIP no se almacenan localmente. El alta requiere conexión.
 
 ## VIP y cuentas del equipo
