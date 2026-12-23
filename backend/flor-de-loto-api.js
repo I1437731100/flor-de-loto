@@ -1082,11 +1082,11 @@ async function handle(req, env) {
     const row=await env.DB.prepare("SELECT revision,payload FROM management_state WHERE id=1").first();
     let full={}; try{full=JSON.parse(row?.payload||"{}")}catch{}
     const fl=full.flPwa&&typeof full.flPwa==="object"?full.flPwa:{};
-    const assignments=await env.DB.prepare("SELECT a.id,a.client_id,c.full_name AS client_name,c.phone AS client_phone,a.service_id,s.name AS service_name,a.appointment_date,a.start_time,a.notes,a.status FROM staff_assignments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id WHERE a.staff_user_id=? AND a.status IN ('assigned','in_progress') ORDER BY a.appointment_date,a.start_time LIMIT 200").bind(actor.id).all();
-    const clients=await env.DB.prepare("SELECT DISTINCT c.id,c.full_name AS name,c.phone FROM clients c JOIN staff_assignments a ON a.client_id=c.id WHERE a.staff_user_id=? AND c.active=1 ORDER BY c.full_name LIMIT 200").bind(actor.id).all();
-    const services=await env.DB.prepare("SELECT DISTINCT s.id,s.name,s.description,s.price,s.duration_minutes AS minutes,s.active FROM services s JOIN staff_assignments a ON a.service_id=s.id WHERE a.staff_user_id=? AND s.active=1 ORDER BY s.name").bind(actor.id).all();
-    const inventory=(Array.isArray(fl.inventory)?fl.inventory:[]).map(x=>({id:x.id,name:x.name,unit:x.unit,stock:Number(x.stock||0)}));
-    return reply(req,env,{revision:Number(row?.revision||0),assignments:assignments.results||[],clients:clients.results||[],services:services.results||[],inventory});
+    const clients=(Array.isArray(fl.clients)?fl.clients:[]).filter(x=>x&&x.active!==false).map(x=>({id:String(x.id),name:String(x.name||""),phone:String(x.phone||"")}));
+    const services=(Array.isArray(fl.services)?fl.services:[]).filter(x=>x&&x.active!==false).map(x=>({id:String(x.id),name:String(x.name||""),description:String(x.description||""),price:Number(x.price||0),minutes:Number(x.minutes||x.duration_minutes||0),active:true}));
+    const inventory=(Array.isArray(fl.inventory)?fl.inventory:[]).map(x=>({id:String(x.id),name:String(x.name||""),unit:String(x.unit||""),stock:Number(x.stock||0),minimum:Number(x.minimum||0)}));
+    const workOrders=(Array.isArray(fl.workOrders)?fl.workOrders:[]).filter(x=>x.operator===actor.username);
+    return reply(req,env,{revision:Number(row?.revision||0),clients,services,inventory,workOrders});
   }
   if (path === "/staff/operations/sync" && req.method === "POST") {
     const actor=await requireSession(req,env);
