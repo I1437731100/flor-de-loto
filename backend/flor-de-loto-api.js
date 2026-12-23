@@ -1105,8 +1105,8 @@ async function handle(req, env) {
     if(!Array.isArray(fl.workOrders)) fl.workOrders=[];
     if(!Array.isArray(fl.inventory)) fl.inventory=[];
     if(!Array.isArray(fl.inventoryMovements)) fl.inventoryMovements=[];
-    const clients=new Set((await env.DB.prepare("SELECT id FROM clients WHERE active=1").all()).results.map(x=>Number(x.id)));
-    const services=new Set((await env.DB.prepare("SELECT id FROM services WHERE active=1").all()).results.map(x=>Number(x.id)));
+    const clients=new Set((Array.isArray(fl.clients)?fl.clients:[]).filter(x=>x&&x.active!==false).map(x=>String(x.id)));
+    const services=new Set((Array.isArray(fl.services)?fl.services:[]).filter(x=>x&&x.active!==false).map(x=>String(x.id)));
     const applied=[];
     for(const op of ops){
       if(!op||typeof op!=="object") return reply(req,env,{error:"Operación no válida."},400);
