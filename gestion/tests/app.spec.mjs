@@ -83,3 +83,24 @@ test("FL Equipo registra y cierra un servicio sin conexión",async({page,context
  expect(saved.inventory[0].stock).toBe(4);
  expect(saved.pendingStaffOperations.length).toBe(2);
 });
+
+
+test("cada perfil publica su manifiesto PWA y el Service Worker conserva los tres offline",async({page})=>{
+ const profiles=[
+  ["/gestion/clientas.html","/gestion/manifest-clientas.webmanifest","Mi Flor de Loto · Clientas"],
+  ["/gestion/app-equipo.html","/gestion/manifest-equipo.webmanifest","Flor de Loto · Equipo"],
+  ["/gestion/direccion.html","/gestion/manifest-direccion.webmanifest","Flor de Loto · Dirección"]
+ ];
+ for(const [route,manifestUrl,name] of profiles){
+  await page.goto(route);
+  const href=await page.locator('link[rel="manifest"]').getAttribute("href");
+  expect(href).toBe(manifestUrl.split("/").pop());
+  const manifest=await page.evaluate(async url=>await (await fetch(url)).json(),manifestUrl);
+  expect(manifest.name).toBe(name);
+  expect(manifest.display).toBe("standalone");
+ }
+ const sw=await page.request.get("/gestion/sw.js");
+ expect(sw.ok()).toBeTruthy();
+ const source=await sw.text();
+ for(const name of ["manifest-clientas.webmanifest","manifest-equipo.webmanifest","manifest-direccion.webmanifest"])expect(source).toContain(name);
+});
