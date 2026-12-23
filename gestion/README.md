@@ -37,7 +37,7 @@ Publicar la carpeta `gestion/` bajo HTTPS. Abrir `/gestion/` desde Chrome en And
 
 ## APK de prueba
 
-El workflow de GitHub Actions compila `android/app/build/outputs/apk/debug/app-debug.apk` y lo publica como artefacto descargable. Es un APK debug firmado con la clave de depuración de Android, adecuado para pruebas controladas, no para distribución comercial. Una APK release requiere una clave de firma privada protegida como secreto del repositorio.
+El workflow prepara primero un directorio `www/` con solo los ocho HTML, JavaScript, CSS, Service Worker, manifiesto e icono; excluye dependencias, pruebas y documentación del APK. Después compila `android/app/build/outputs/apk/debug/app-debug.apk` y lo publica como artefacto descargable. Es un APK debug firmado con la clave de depuración de Android, adecuado para pruebas controladas, no para distribución comercial. Una APK release requiere una clave de firma privada protegida como secreto del repositorio.
 
 ## Contrato de sincronización detectado
 
