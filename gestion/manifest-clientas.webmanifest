@@ -1,0 +1,25 @@
+{
+  "id": "/gestion/clientas.html",
+  "name": "Mi Flor de Loto · Clientas",
+  "short_name": "FL Clientas",
+  "description": "Servicios, citas y cuenta VIP de Flor de Loto.",
+  "start_url": "./clientas.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0710",
+  "theme_color": "#0b0710",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./assets/fl-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "beauty",
+    "lifestyle"
+  ]
+}
