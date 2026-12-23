@@ -106,7 +106,7 @@ try{const v=await ownerFetch("/users","POST",d);out.textContent="Cuenta "+v.user
 }
 async function manageStaffAccount(e){
 const b=e.target.closest("button[data-action]");if(!b)return;
-try{const id=b.dataset.id,action=b.dataset.action,path="/users/"+id+(action==="reset"?"/reset-password":action==="deactivate"?"/deactivate":"/activate");const v=await ownerFetch(path,"POST");$("#team-result").textContent=action==="reset"?"Contraseña temporal: "+v.temporary_password+". Entrégala en privado.":(v.message||"Cuenta actualizada.");loadTeamAdmin()}catch(err){$("#team-result").textContent=err.message}
+try{const id=b.dataset.id,action=b.dataset.action,path="/users/"+id+(action==="reset"?"/reset-password":action==="deactivate"?"/deactivate":"/activate");const v=await ownerFetch(path,"POST");$("#team-result").textContent=(action==="reset"||action==="activate")?"Contraseña temporal: "+v.temporary_password+". Entrégala en privado.":(v.message||"Cuenta actualizada.");loadTeamAdmin()}catch(err){$("#team-result").textContent=err.message}
 }
 async function reviewVipAccount(e){
 const b=e.target.closest("button[data-action]");if(!b)return;
