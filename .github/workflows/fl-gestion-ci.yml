@@ -6,6 +6,7 @@ on:
       - release/fl-gestion-offline-2026-12-23
     paths:
       - "gestion/**"
+      - "backend/**"
       - ".github/workflows/fl-gestion-ci.yml"
   pull_request:
     branches: [main]
@@ -32,3 +33,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run test:sim
+      - run: npm run test:api
