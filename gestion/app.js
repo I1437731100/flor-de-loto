@@ -1,7 +1,8 @@
 
 (function(){
 "use strict";
-const API_BASE=location.origin==="https://flor-de-loto-d0q.pages.dev"?"https://flor-de-loto-api.isnielbh88.workers.dev":"";
+const IS_NATIVE=!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==="function"&&window.Capacitor.isNativePlatform());
+const API_BASE=(location.origin==="https://flor-de-loto-d0q.pages.dev"||IS_NATIVE)?"https://flor-de-loto-api.isnielbh88.workers.dev":"";
 const DB_NAME="flor-de-loto-gestion-v1", DB_VERSION=1, STORE="workspace";
 const EMPTY=()=>({schema:1,clients:[],appointments:[],transactions:[],services:[
 {id:"srv-pestanas",name:"Extensiones de pestañas",category:"Pestañas",price:0,currency:"CUP",minutes:90,active:true},
