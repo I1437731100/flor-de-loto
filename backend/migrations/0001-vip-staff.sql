@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS staff_operation_batches (
 
 CREATE TABLE IF NOT EXISTS booking_requests (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  client_request_id TEXT UNIQUE,
   customer_name TEXT NOT NULL,
   phone TEXT NOT NULL,
   email TEXT,
@@ -90,6 +91,8 @@ CREATE TABLE IF NOT EXISTS booking_requests (
   FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT,
   FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_booking_requests_client_request_id ON booking_requests(client_request_id);
 
 CREATE TABLE IF NOT EXISTS public_site (
   id INTEGER PRIMARY KEY CHECK (id = 1),
