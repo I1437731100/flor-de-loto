@@ -1111,8 +1111,9 @@ async function handle(req, env) {
     const clients=(Array.isArray(fl.clients)?fl.clients:[]).filter(x=>x&&x.active!==false).map(x=>({id:String(x.id),name:String(x.name||""),phone:String(x.phone||"")}));
     const services=(Array.isArray(fl.services)?fl.services:[]).filter(x=>x&&x.active!==false).map(x=>({id:String(x.id),name:String(x.name||""),description:String(x.description||""),price:Number(x.price||0),minutes:Number(x.minutes||x.duration_minutes||0),active:true}));
     const inventory=(Array.isArray(fl.inventory)?fl.inventory:[]).map(x=>({id:String(x.id),name:String(x.name||""),unit:String(x.unit||""),stock:Number(x.stock||0),minimum:Number(x.minimum||0)}));
+    const appointments=(Array.isArray(fl.appointments)?fl.appointments:[]).filter(x=>x.status!=="cancelled").map(x=>({id:String(x.id),client:String(x.client),service:String(x.service),date:String(x.date||""),time:String(x.time||""),status:String(x.status||"pending")}));
     const workOrders=(Array.isArray(fl.workOrders)?fl.workOrders:[]).filter(x=>x.operator===actor.username);
-    return reply(req,env,{revision:Number(row?.revision||0),clients,services,inventory,workOrders});
+    return reply(req,env,{revision:Number(row?.revision||0),clients,services,inventory,appointments,workOrders});
   }
   if (path === "/staff/operations/sync" && req.method === "POST") {
     const actor=await requireSession(req,env);
