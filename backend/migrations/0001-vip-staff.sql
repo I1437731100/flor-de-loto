@@ -8,6 +8,12 @@ CREATE TABLE IF NOT EXISTS management_state (
 );
 INSERT OR IGNORE INTO management_state (id, revision, payload) VALUES (1, 0, '{}');
 
+CREATE TABLE IF NOT EXISTS api_rate_limits (
+  bucket_key TEXT PRIMARY KEY,
+  window_started_at TEXT NOT NULL,
+  request_count INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS vip_accounts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   full_name TEXT NOT NULL,
