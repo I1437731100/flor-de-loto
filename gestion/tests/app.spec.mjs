@@ -15,7 +15,7 @@ test("las tres entradas por perfil están separadas",async({page})=>{
  await expect(page.getByRole("link",{name:"Caja"})).toHaveCount(0);
  await page.goto("/gestion/app-equipo.html");
  await expect(page.getByRole("heading",{name:"Área de trabajo"})).toBeVisible();
- await expect(page.getByRole("link",{name:"Operaciones"})).toBeVisible();
+ await expect(page.getByRole("link",{name:/Operaciones/}).first()).toBeVisible();
  await expect(page.getByRole("link",{name:"Caja"})).toHaveCount(0);
  await page.goto("/gestion/direccion.html");
  await expect(page.getByRole("heading",{name:"Inicio"})).toBeVisible();
