@@ -1,0 +1,967 @@
+/**
+ * FLOR DE LOTO
+ * Cloudflare Workers + D1
+ *
+ * Binding: DB
+ * Secrets:
+ *   OWNER_MASTER_KEY
+ *   OWNER_BOOTSTRAP_KEY (solo durante la inicialización; retirar después)
+ *
+ * D1 schema checked against the existing Flor de Loto database.
+ * No migration is required for this version.
+ */
+
+const DAYS = 7;
+const ITERATIONS = 100000;
+const enc = new TextEncoder();
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...headers
+    }
+  });
+}
+
+function cors(req, env) {
+  const origin = req.headers.get("Origin");
+  const allowed = String(env.ALLOWED_ORIGINS || "")
+    .split(",").map(x => x.trim()).filter(Boolean);
+
+  const headers = {
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Vary": "Origin"
+  };
+
+  if (origin && allowed.includes(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
+}
+
+function reply(req, env, data, status = 200) {
+  return json(data, status, cors(req, env));
+}
+
+function randomToken(size = 32) {
+  const bytes = new Uint8Array(size);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=/g, "");
+}
+
+async function sha256(value) {
+  const digest = await crypto.subtle.digest("SHA-256", enc.encode(value));
+  return [...new Uint8Array(digest)]
+    .map(x => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function passwordHash(password) {
+  const salt = randomToken(16);
+  const key = await crypto.subtle.importKey(
+    "raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2",
+    salt: enc.encode(salt),
+    iterations: ITERATIONS,
+    hash: "SHA-256"
+  }, key, 256);
+  const hash = btoa(String.fromCharCode(...new Uint8Array(bits)))
+    .replace(/=+$/g, "");
+  return `pbkdf2$${ITERATIONS}$${salt}$${hash}`;
+}
+
+async function verifyPassword(password, stored) {
+  try {
+    const [scheme, rounds, salt, expected] =
+      String(stored || "").split("$");
+    const iterations = Number(rounds);
+
+    if (
+      scheme !== "pbkdf2" || !salt || !expected ||
+      !Number.isInteger(iterations) ||
+      iterations < 100000 || iterations > 1000000
+    ) return false;
+
+    const key = await crypto.subtle.importKey(
+      "raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]
+    );
+    const bits = await crypto.subtle.deriveBits({
+      name: "PBKDF2",
+      salt: enc.encode(salt),
+      iterations,
+      hash: "SHA-256"
+    }, key, 256);
+
+    const actual = btoa(String.fromCharCode(...new Uint8Array(bits)))
+      .replace(/=+$/g, "");
+    if (actual.length !== expected.length) return false;
+
+    let diff = 0;
+    for (let i = 0; i < actual.length; i++) {
+      diff |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
+    }
+    return diff === 0;
+  } catch {
+    return false;
+  }
+}
+
+function safeEqual(a, b) {
+  const x = enc.encode(String(a || ""));
+  const y = enc.encode(String(b || ""));
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+function bearer(req) {
+  const value = req.headers.get("Authorization") || "";
+  return value.startsWith("Bearer ") ? value.slice(7).trim() : "";
+}
+
+function roleFor(level) {
+  return ({
+    1: "staff",
+    2: "manager",
+    3: "owner"
+  })[Number(level)] || null;
+}
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email || null,
+    role: roleFor(user.access_level),
+    access_level: Number(user.access_level),
+    active: Number(user.active) === 1,
+    must_change_password: Number(user.must_change_password) === 1
+  };
+}
+
+async function readBody(req) {
+  try {
+    return await req.json();
+  } catch {
+    return null;
+  }
+}
+
+function validUsername(value) {
+  return typeof value === "string" &&
+    /^[A-Za-z0-9._-]{3,40}$/.test(value.trim());
+}
+
+function validEmail(value) {
+  if (value === null || value === undefined || value === "") return true;
+  return typeof value === "string" &&
+    value.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+function validPassword(value) {
+  return typeof value === "string" &&
+    value.length >= 10 && value.length <= 1024;
+}
+
+function validFutureDate(value) {
+  if (typeof value !== "string" || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value &&
+    value >= new Date().toISOString().slice(0, 10);
+}
+
+async function findSession(req, env) {
+  const token = bearer(req);
+  if (!token) return null;
+  const hash = await sha256(token);
+
+  return await env.DB.prepare(`
+    SELECT
+      s.id AS session_id,
+      s.user_id,
+      s.expires_at,
+      u.id,
+      u.username,
+      u.email,
+      u.access_level,
+      u.active,
+      u.must_change_password
+    FROM sessions s
+    JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ?
+      AND s.revoked = 0
+      AND s.expires_at > datetime('now')
+      AND u.active = 1
+    LIMIT 1
+  `).bind(hash).first();
+}
+
+async function createSession(userId, env) {
+  const token = randomToken(32);
+  const hash = await sha256(token);
+  const id = randomToken(16);
+
+  const expiration = await env.DB.prepare(`
+    SELECT datetime('now', ?) AS expiration
+  `).bind(`+${DAYS} days`).first();
+
+  await env.DB.prepare(`
+    INSERT INTO sessions (
+      id, user_id, token_hash, expires_at, revoked, created_at
+    ) VALUES (?, ?, ?, ?, 0, datetime('now'))
+  `).bind(id, userId, hash, expiration.expiration).run();
+
+  return {
+    access_token: token,
+    expires_at: expiration.expiration
+  };
+}
+
+async function audit(env, userId, action, details = "") {
+  await env.DB.prepare(`
+    INSERT INTO audit_log (user_id, action, details, created_at)
+    VALUES (?, ?, ?, datetime('now'))
+  `).bind(userId, action, String(details).slice(0, 500)).run();
+}
+
+async function requireSession(req, env) {
+  return await findSession(req, env);
+}
+
+function canManageTarget(actor, targetLevel) {
+  const actorLevel = Number(actor.access_level);
+  targetLevel = Number(targetLevel);
+
+  // Nivel 0 administra cuentas operativas 1, 2 y 3.
+  if (actorLevel === 0) return [1, 2, 3].includes(targetLevel);
+
+  // Propietaria (nivel 3) administra únicamente niveles 1 y 2.
+  if (actorLevel === 3) return [1, 2].includes(targetLevel);
+
+  return false;
+}
+
+function canCreateLevel(actor, targetLevel) {
+  const actorLevel = Number(actor.access_level);
+  targetLevel = Number(targetLevel);
+  if (actorLevel === 0) return [1, 2, 3].includes(targetLevel);
+  if (actorLevel === 3) return [1, 2].includes(targetLevel);
+  return false;
+}
+
+async function getUserById(env, id) {
+  return await env.DB.prepare(`
+    SELECT id, username, email, access_level, active, must_change_password
+    FROM users WHERE id = ? LIMIT 1
+  `).bind(id).first();
+}
+
+async function usernameOrEmailExists(env, username, email, exceptId = null) {
+  const row = await env.DB.prepare(`
+    SELECT id FROM users
+    WHERE (username = ? COLLATE NOCASE
+       OR (? IS NOT NULL AND email = ? COLLATE NOCASE))
+      AND (? IS NULL OR id <> ?)
+    LIMIT 1
+  `).bind(
+    username,
+    email || null,
+    email || null,
+    exceptId,
+    exceptId
+  ).first();
+  return !!row;
+}
+
+async function handle(req, env) {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+
+  if (!env.DB) {
+    return reply(req, env, { error: "Servicio no disponible." }, 500);
+  }
+
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: cors(req, env) });
+  }
+
+  // HEALTH CHECK
+  if (path === "/health" && req.method === "GET") {
+    try {
+      const result = await env.DB.prepare("SELECT 1 AS ok").first();
+      return reply(req, env, {
+        ok: result?.ok === 1,
+        service: "flor-de-loto-api",
+        database: "connected"
+      });
+    } catch {
+      return reply(req, env, { ok: false, database: "error" }, 503);
+    }
+  }
+
+  // CATÁLOGO COMPLETO PARA EL EDITOR PRIVADO (incluye servicios ocultos).
+  if (path === "/management/services" && req.method === "GET") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para editar los servicios." }, 403);
+    }
+    const rows = await env.DB.prepare(`
+      SELECT id, name, description, duration_minutes, price, price AS public_price, active
+      FROM services ORDER BY name COLLATE NOCASE
+    `).all();
+    const managed = await env.DB.prepare(`SELECT payload FROM management_state WHERE id = 1`).first().catch(() => null);
+    let overrides = [];
+    try { overrides = JSON.parse(managed?.payload || "{}").services || []; } catch { overrides = []; }
+    const byId = new Map((Array.isArray(overrides) ? overrides : []).map(x => [String(x.id), x]));
+    const services = (rows.results || []).map(row => {
+      const edit = byId.get(String(row.id));
+      return edit ? { ...row, name: String(edit.name || row.name), description: String(edit.description ?? row.description ?? ""), duration_minutes: Number(edit.duration_minutes || row.duration_minutes || 0), price: String(edit.price ?? row.price ?? ""), public_price: String(edit.price ?? row.price ?? ""), image_url: String(edit.image_url || ""), active: edit.active === false ? 0 : row.active } : row;
+    });
+    return reply(req, env, { services });
+  }
+
+  // ESTADO PRIVADO DE DIRECCIÓN, INVENTARIO Y ECONOMÍA.
+  // Un único almacén lógico; escrituras con control optimista de revisión.
+  if (path === "/management/state" && ["GET", "PUT"].includes(req.method)) {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para acceder a la gestión central." }, 403);
+    }
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS management_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        revision INTEGER NOT NULL DEFAULT 0,
+        payload TEXT NOT NULL DEFAULT '{}',
+        updated_by INTEGER,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `).run();
+    await env.DB.prepare(`
+      INSERT OR IGNORE INTO management_state (id, revision, payload, updated_by)
+      VALUES (1, 0, '{}', ?)
+    `).bind(actor.id).run();
+
+    if (req.method === "GET") {
+      const row = await env.DB.prepare(`
+        SELECT revision, payload, updated_at FROM management_state WHERE id = 1
+      `).first();
+      let state = {};
+      try { state = JSON.parse(row?.payload || "{}"); } catch { state = {}; }
+      return reply(req, env, { revision: Number(row?.revision || 0), state, updated_at: row?.updated_at || null });
+    }
+
+    const body = await readBody(req);
+    if (!body || !body.state || typeof body.state !== "object" || Array.isArray(body.state)) {
+      return reply(req, env, { error: "Estado de gestión no válido." }, 400);
+    }
+    const expected = Number(body.revision);
+    if (!Number.isInteger(expected) || expected < 0) {
+      return reply(req, env, { error: "Revisión de datos no válida." }, 400);
+    }
+    const payload = JSON.stringify(body.state);
+    if (payload.length > 700000) {
+      return reply(req, env, { error: "El estado supera el tamaño permitido. Reduce el contenido adjunto." }, 413);
+    }
+    const result = await env.DB.prepare(`
+      UPDATE management_state
+      SET payload = ?, revision = revision + 1, updated_by = ?, updated_at = datetime('now')
+      WHERE id = 1 AND revision = ?
+    `).bind(payload, actor.id, expected).run();
+    if (Number(result.meta?.changes || 0) !== 1) {
+      return reply(req, env, { error: "Los datos cambiaron desde otra sesión. Recarga la gestión para evitar sobrescribir información." }, 409);
+    }
+    await audit(env, actor.id, "management.state_saved", `Revisión ${expected + 1}; tamaño ${payload.length} bytes`);
+    return reply(req, env, { ok: true, revision: expected + 1 });
+  }
+
+  // LOGIN NORMAL: username o email.
+  if (path === "/auth/login" && req.method === "POST") {
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+
+    const username = String(body.username || "").trim();
+    const password = String(body.password || "");
+
+    if (!username || !password || password.length > 1024) {
+      return reply(req, env, {
+        error: "Usuario y contraseña obligatorios."
+      }, 400);
+    }
+
+    const user = await env.DB.prepare(`
+      SELECT id, username, email, password_hash,
+             access_level, active, must_change_password
+      FROM users
+      WHERE username = ? COLLATE NOCASE
+         OR email = ? COLLATE NOCASE
+      LIMIT 1
+    `).bind(username, username).first();
+
+    if (
+      !user || Number(user.active) !== 1 ||
+      !(await verifyPassword(password, user.password_hash))
+    ) {
+      return reply(req, env, { error: "Credenciales incorrectas." }, 401);
+    }
+
+    if (!roleFor(user.access_level)) {
+      return reply(req, env, {
+        error: "Este perfil utiliza el acceso maestro."
+      }, 403);
+    }
+
+    const session = await createSession(user.id, env);
+    await audit(env, user.id, "auth.login",
+      String(body.device_label || "").slice(0, 120));
+
+    return reply(req, env, {
+      ...session,
+      user: publicUser(user)
+    });
+  }
+
+  // VALIDAR SESIÓN NORMAL
+  if (path === "/auth/me" && req.method === "GET") {
+    const session = await requireSession(req, env);
+    if (!session || !roleFor(session.access_level)) {
+      return reply(req, env, { error: "Sesión inválida o vencida." }, 401);
+    }
+    return reply(req, env, {
+      user: publicUser(session),
+      expires_at: session.expires_at
+    });
+  }
+
+  // CAMBIAR CONTRASEÑA: requiere sesión normal y contraseña actual.
+  if (path === "/auth/change-password" && req.method === "POST") {
+    const session = await requireSession(req, env);
+    if (!session || !roleFor(session.access_level)) {
+      return reply(req, env, { error: "Sesión inválida o vencida." }, 401);
+    }
+
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+
+    const currentPassword = String(body.current_password || "");
+    const newPassword = body.new_password;
+
+    if (!validPassword(newPassword)) {
+      return reply(req, env, {
+        error: "La nueva contraseña debe tener entre 10 y 1024 caracteres."
+      }, 400);
+    }
+
+    const stored = await env.DB.prepare(`
+      SELECT password_hash FROM users WHERE id = ?
+    `).bind(session.id).first();
+
+    if (!stored || !(await verifyPassword(currentPassword, stored.password_hash))) {
+      return reply(req, env, {
+        error: "La contraseña actual no es correcta."
+      }, 401);
+    }
+
+    if (currentPassword === newPassword) {
+      return reply(req, env, {
+        error: "La nueva contraseña debe ser diferente."
+      }, 400);
+    }
+
+    const hash = await passwordHash(newPassword);
+    await env.DB.prepare(`
+      UPDATE users
+      SET password_hash = ?, must_change_password = 0,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(hash, session.id).run();
+
+    // Revocar las demás sesiones; conservar la sesión actual.
+    await env.DB.prepare(`
+      UPDATE sessions
+      SET revoked = 1
+      WHERE user_id = ? AND id <> ? AND revoked = 0
+    `).bind(session.id, session.session_id).run();
+
+    await audit(env, session.id, "auth.password_changed");
+    return reply(req, env, { ok: true, message: "Contraseña actualizada." });
+  }
+
+  // CERRAR SESIÓN
+  if (path === "/auth/logout" && req.method === "POST") {
+    const token = bearer(req);
+    if (token) {
+      const hash = await sha256(token);
+      await env.DB.prepare(`
+        UPDATE sessions SET revoked = 1 WHERE token_hash = ?
+      `).bind(hash).run();
+    }
+    return reply(req, env, { ok: true });
+  }
+
+  // INICIALIZAR ACCESO MAESTRO UNA SOLA VEZ.
+  if (path === "/owner/bootstrap" && req.method === "POST") {
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+
+    if (
+      !env.OWNER_BOOTSTRAP_KEY || !env.OWNER_MASTER_KEY ||
+      !safeEqual(body.bootstrap_key, env.OWNER_BOOTSTRAP_KEY) ||
+      !safeEqual(body.master_key, env.OWNER_MASTER_KEY)
+    ) {
+      return reply(req, env, { error: "Autorización inválida." }, 403);
+    }
+
+    const existing = await env.DB.prepare(`
+      SELECT id FROM users WHERE access_level = 0 LIMIT 1
+    `).first();
+
+    if (existing) {
+      return reply(req, env, {
+        error: "El acceso maestro ya fue inicializado."
+      }, 409);
+    }
+
+    await env.DB.prepare(`
+      CREATE UNIQUE INDEX IF NOT EXISTS one_level_zero_user
+      ON users(access_level) WHERE access_level = 0
+    `).run();
+
+    const username = "owner-master";
+    const unusablePassword = randomToken(48);
+    const hash = await passwordHash(unusablePassword);
+
+    try {
+      await env.DB.prepare(`
+        INSERT INTO users (
+          username, email, password_hash, access_level, active,
+          created_at, updated_at
+        ) VALUES (?, NULL, ?, 0, 1, datetime('now'), datetime('now'))
+      `).bind(username, hash).run();
+    } catch {
+      return reply(req, env, {
+        error: "No se pudo crear el acceso maestro."
+      }, 409);
+    }
+
+    const owner = await env.DB.prepare(`
+      SELECT id FROM users WHERE username = ?
+    `).bind(username).first();
+
+    if (!owner) {
+      return reply(req, env, { error: "No se pudo completar la inicialización." }, 500);
+    }
+
+    await audit(env, owner.id, "owner.bootstrap", "Acceso maestro inicializado");
+    return reply(req, env, {
+      ok: true,
+      message: "Acceso maestro creado. Retira OWNER_BOOTSTRAP_KEY de los secretos."
+    }, 201);
+  }
+
+  // VERIFICAR CLAVE MAESTRA Y EMITIR SESIÓN.
+  if (path === "/owner/verify" && req.method === "POST") {
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+
+    if (
+      !env.OWNER_MASTER_KEY ||
+      !safeEqual(body.master_key, env.OWNER_MASTER_KEY)
+    ) {
+      return reply(req, env, { error: "Clave maestra incorrecta." }, 401);
+    }
+
+    const owner = await env.DB.prepare(`
+      SELECT id, username, email, access_level, active, must_change_password
+      FROM users
+      WHERE access_level = 0 AND active = 1
+      LIMIT 1
+    `).first();
+
+    if (!owner) {
+      return reply(req, env, {
+        error: "El acceso maestro todavía no ha sido inicializado."
+      }, 404);
+    }
+
+    const session = await createSession(owner.id, env);
+    await audit(env, owner.id, "owner.verify", "Acceso maestro verificado");
+
+    return reply(req, env, {
+      ...session,
+      user: { id: owner.id, username: owner.username, role: "master" }
+    });
+  }
+
+  // VALIDAR SESIÓN MAESTRA.
+  if (path === "/owner/me" && req.method === "GET") {
+    const session = await requireSession(req, env);
+    if (!session || Number(session.access_level) !== 0) {
+      return reply(req, env, {
+        error: "Sesión maestra inválida o vencida."
+      }, 401);
+    }
+    return reply(req, env, {
+      user: { id: session.id, username: session.username, role: "master" },
+      expires_at: session.expires_at
+    });
+  }
+
+  // LISTAR CUENTAS OPERATIVAS. Nunca muestra el nivel 0.
+  if (path === "/users" && req.method === "GET") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
+    }
+
+    const rows = Number(actor.access_level) === 0
+      ? await env.DB.prepare(`
+          SELECT id, username, email, access_level, active, must_change_password
+          FROM users WHERE access_level IN (1, 2, 3)
+          ORDER BY access_level DESC, username COLLATE NOCASE
+        `).all()
+      : await env.DB.prepare(`
+          SELECT id, username, email, access_level, active, must_change_password
+          FROM users WHERE access_level IN (1, 2)
+          ORDER BY access_level DESC, username COLLATE NOCASE
+        `).all();
+
+    return reply(req, env, {
+      users: (rows.results || []).map(publicUser)
+    });
+  }
+
+  // CREAR CUENTA OPERATIVA.
+  if (path === "/users" && req.method === "POST") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
+    }
+
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+
+    const username = String(body.username || "").trim();
+    const email = body.email == null ? null : String(body.email).trim();
+    const level = Number(body.access_level);
+
+    if (!validUsername(username)) {
+      return reply(req, env, {
+        error: "El usuario debe tener entre 3 y 40 caracteres: letras, números, punto, guion o guion bajo."
+      }, 400);
+    }
+    if (!validEmail(email)) {
+      return reply(req, env, { error: "El correo electrónico no es válido." }, 400);
+    }
+    if (!canCreateLevel(actor, level)) {
+      return reply(req, env, { error: "No puedes crear ese nivel de acceso." }, 403);
+    }
+    if (await usernameOrEmailExists(env, username, email)) {
+      return reply(req, env, {
+        error: "El nombre de usuario o correo ya está registrado."
+      }, 409);
+    }
+
+    const temporaryPassword = randomToken(12);
+    const hash = await passwordHash(temporaryPassword);
+
+    try {
+      const result = await env.DB.prepare(`
+        INSERT INTO users (
+          username, email, password_hash, access_level, active,
+          must_change_password, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, 1, 1, datetime('now'), datetime('now'))
+      `).bind(username, email || null, hash, level).run();
+
+      const newId = result.meta?.last_row_id;
+      await audit(env, actor.id, "users.create",
+        `Cuenta ${username}; nivel ${level}; id ${newId || "n/d"}`);
+
+      const created = newId ? await getUserById(env, newId) : null;
+      return reply(req, env, {
+        ok: true,
+        user: created ? publicUser(created) : {
+          username, email: email || null, access_level: level,
+          role: roleFor(level), active: true, must_change_password: true
+        },
+        temporary_password: temporaryPassword,
+        message: "Entrega esta contraseña de forma privada. Solo se muestra ahora."
+      }, 201);
+    } catch (error) {
+      console.error("users.create failed", error);
+      return reply(req, env, { error: "No se pudo crear la cuenta." }, 500);
+    }
+  }
+
+  // MODIFICAR NOMBRE, CORREO O NIVEL DE UNA CUENTA OPERATIVA.
+  const updateMatch = path.match(/^\/users\/(\d+)$/);
+  if (updateMatch && req.method === "PUT") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
+    }
+
+    const targetId = Number(updateMatch[1]);
+    const target = await getUserById(env, targetId);
+    if (!target || !canManageTarget(actor, target.access_level)) {
+      return reply(req, env, { error: "Cuenta no encontrada o sin permiso." }, 404);
+    }
+
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+
+    const username = body.username === undefined
+      ? target.username : String(body.username).trim();
+    const email = body.email === undefined
+      ? target.email : (body.email == null ? null : String(body.email).trim());
+    const level = body.access_level === undefined
+      ? Number(target.access_level) : Number(body.access_level);
+
+    if (!validUsername(username)) {
+      return reply(req, env, { error: "Nombre de usuario no válido." }, 400);
+    }
+    if (!validEmail(email)) {
+      return reply(req, env, { error: "Correo electrónico no válido." }, 400);
+    }
+    if (!canManageTarget(actor, level)) {
+      return reply(req, env, { error: "No puedes asignar ese nivel de acceso." }, 403);
+    }
+    if (await usernameOrEmailExists(env, username, email, targetId)) {
+      return reply(req, env, {
+        error: "El nombre de usuario o correo ya está registrado."
+      }, 409);
+    }
+
+    await env.DB.prepare(`
+      UPDATE users
+      SET username = ?, email = ?, access_level = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(username, email || null, level, targetId).run();
+
+    await audit(env, actor.id, "users.update",
+      `Cuenta id ${targetId}; nivel ${Number(target.access_level)} a ${level}`);
+
+    const updated = await getUserById(env, targetId);
+    return reply(req, env, { ok: true, user: publicUser(updated) });
+  }
+
+  // REINICIAR CONTRASEÑA DE UNA CUENTA; DEVUELVE CLAVE TEMPORAL UNA SOLA VEZ.
+  const resetMatch = path.match(/^\/users\/(\d+)\/reset-password$/);
+  if (resetMatch && req.method === "POST") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
+    }
+
+    const targetId = Number(resetMatch[1]);
+    const target = await getUserById(env, targetId);
+    if (!target || !canManageTarget(actor, target.access_level)) {
+      return reply(req, env, { error: "Cuenta no encontrada o sin permiso." }, 404);
+    }
+
+    const temporaryPassword = randomToken(12);
+    const hash = await passwordHash(temporaryPassword);
+
+    await env.DB.prepare(`
+      UPDATE users
+      SET password_hash = ?, must_change_password = 1,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(hash, targetId).run();
+
+    await env.DB.prepare(`
+      UPDATE sessions SET revoked = 1
+      WHERE user_id = ? AND revoked = 0
+    `).bind(targetId).run();
+
+    await audit(env, actor.id, "users.password_reset", `Restablecimiento de cuenta id ${targetId}`);
+
+    return reply(req, env, {
+      ok: true,
+      temporary_password: temporaryPassword,
+      message: "Entrega esta contraseña de forma privada. La cuenta deberá cambiarla al entrar."
+    });
+  }
+
+  // DESACTIVAR CUENTA Y REVOCAR TODAS SUS SESIONES.
+  const deactivateMatch = path.match(/^\/users\/(\d+)\/deactivate$/);
+  if (deactivateMatch && req.method === "POST") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
+    }
+
+    const targetId = Number(deactivateMatch[1]);
+    const target = await getUserById(env, targetId);
+    if (!target || !canManageTarget(actor, target.access_level)) {
+      return reply(req, env, { error: "Cuenta no encontrada o sin permiso." }, 404);
+    }
+
+    await env.DB.prepare(`
+      UPDATE users SET active = 0, updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(targetId).run();
+
+    await env.DB.prepare(`
+      UPDATE sessions SET revoked = 1
+      WHERE user_id = ? AND revoked = 0
+    `).bind(targetId).run();
+
+    await audit(env, actor.id, "users.deactivate", `Cuenta id ${targetId}`);
+    return reply(req, env, { ok: true, message: "Cuenta desactivada." });
+  }
+
+  // REACTIVAR CUENTA DESACTIVADA.
+  const activateMatch = path.match(/^\/users\/(\d+)\/activate$/);
+  if (activateMatch && req.method === "POST") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
+    }
+
+    const targetId = Number(activateMatch[1]);
+    const target = await getUserById(env, targetId);
+    if (!target || !canManageTarget(actor, target.access_level)) {
+      return reply(req, env, { error: "Cuenta no encontrada o sin permiso." }, 404);
+    }
+
+    await env.DB.prepare(`
+      UPDATE users SET active = 1, updated_at = datetime('now')
+      WHERE id = ?
+    `).bind(targetId).run();
+
+    await audit(env, actor.id, "users.activate", `Cuenta id ${targetId}`);
+    const updated = await getUserById(env, targetId);
+    return reply(req, env, { ok: true, user: publicUser(updated) });
+  }
+
+
+  // CONTENIDO PÚBLICO: solo servicios publicados y configuración pública.
+  if (path === "/public/services" && req.method === "GET") {
+    const rows = await env.DB.prepare(`
+      SELECT id, name, description, duration_minutes,
+             price, price AS public_price, active
+      FROM services
+      ORDER BY name COLLATE NOCASE
+    `).all();
+    const managed = await env.DB.prepare(`SELECT payload FROM management_state WHERE id = 1`).first().catch(() => null);
+    let overrides = [];
+    try { overrides = JSON.parse(managed?.payload || "{}").services || []; } catch { overrides = []; }
+    const byId = new Map((Array.isArray(overrides) ? overrides : []).map(x => [String(x.id), x]));
+    const services = (rows.results || []).map(row => {
+      const edit = byId.get(String(row.id));
+      return edit ? {
+        ...row,
+        name: String(edit.name || row.name),
+        description: String(edit.description ?? row.description ?? ""),
+        duration_minutes: Number(edit.duration_minutes || row.duration_minutes || 0),
+        price: String(edit.price ?? row.price ?? ""),
+        public_price: String(edit.price ?? row.price ?? ""),
+        image_url: String(edit.image_url || ""),
+        active: edit.active === false ? 0 : row.active
+      } : row;
+    }).filter(row => Number(row.active) === 1);
+    return reply(req, env, { services });
+  }
+
+  if (path === "/public/site" && req.method === "GET") {
+    const row = await env.DB.prepare(`
+      SELECT business_name, hero_image_url, public_phone, public_whatsapp,
+             instagram_url, address, opening_hours
+      FROM public_site WHERE id = 1 LIMIT 1
+    `).first();
+    const managed = await env.DB.prepare(`SELECT payload FROM management_state WHERE id = 1`).first().catch(() => null);
+    let site = {};
+    try { site = JSON.parse(managed?.payload || "{}").site || {}; } catch { site = {}; }
+    return reply(req, env, {
+      ...(row || {}),
+      ...(site.name ? { business_name: site.name } : {}),
+      ...(site.description ? { description: site.description } : {}),
+      ...(site.hero ? { hero_image_url: site.hero } : {}),
+      ...(site.phone ? { public_phone: site.phone } : {}),
+      ...(site.whatsapp ? { public_whatsapp: site.whatsapp } : {}),
+      ...(site.instagram ? { instagram_url: site.instagram } : {}),
+      ...(site.address ? { address: site.address } : {}),
+      ...(site.hours ? { opening_hours: site.hours } : {})
+    });
+  }
+
+  if (path === "/public/gallery" && req.method === "GET") {
+    const managed = await env.DB.prepare(`SELECT payload FROM management_state WHERE id = 1`).first().catch(() => null);
+    let photos = [];
+    try { photos = JSON.parse(managed?.payload || "{}").photos || []; } catch { photos = []; }
+    return reply(req, env, { photos: Array.isArray(photos) ? photos : [] });
+  }
+
+  // SOLICITUD PÚBLICA: nunca confirma una cita ni revela agenda.
+  if (path === "/public/booking-requests" && req.method === "POST") {
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+
+    const customerName = String(body.customer_name || "").trim();
+    const phone = String(body.phone || "").trim();
+    const email = String(body.email || "").trim();
+    const serviceId = String(body.service_id || "").trim();
+    const preferredDate = String(body.preferred_date || "").trim();
+    const preferredTime = String(body.preferred_time || "").trim();
+    const notes = String(body.notes || "").trim();
+    const consent = body.consent === true;
+
+    if (!customerName || customerName.length > 120 ||
+        !phone || phone.length > 30 ||
+        !/^\+?[0-9 ()-]{7,20}$/.test(phone) ||
+        !validEmail(email) || !serviceId || serviceId.length > 80 ||
+        !validFutureDate(preferredDate) ||
+        preferredTime.length > 80 || notes.length > 1000 || !consent) {
+      return reply(req, env, { error: "Revisa los datos obligatorios y el consentimiento." }, 400);
+    }
+
+    const service = await env.DB.prepare(`
+      SELECT id FROM services
+      WHERE CAST(id AS TEXT) = ? OR name = ? COLLATE NOCASE
+      LIMIT 1
+    `).bind(serviceId, serviceId).first();
+    if (!service) {
+      return reply(req, env, { error: "El servicio seleccionado ya no está disponible." }, 400);
+    }
+
+    const result = await env.DB.prepare(`
+      INSERT INTO booking_requests (
+        customer_name, phone, email, service_id, preferred_date,
+        preferred_time, notes, consent, status, source, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'pending_approval', 'web-fl-public', datetime('now'))
+    `).bind(customerName, phone, email || null, service.id,
+      preferredDate, preferredTime, notes || null).run();
+
+    return reply(req, env, {
+      ok: true,
+      request_id: result.meta?.last_row_id || null,
+      status: "pending_approval",
+      message: "Solicitud recibida; la cita queda pendiente de aprobación."
+    }, 201);
+  }
+
+  return reply(req, env, { error: "Ruta no encontrada." }, 404);
+}
+
+export default {
+  async fetch(req, env) {
+    try {
+      return await handle(req, env);
+    } catch (error) {
+      // El detalle queda en los logs del Worker, nunca en la respuesta pública.
+      console.error("Flor de Loto API error:", error);
+      return reply(req, env, { error: "Error interno del servidor." }, 500);
+    }
+  }
+};
