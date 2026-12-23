@@ -51,28 +51,6 @@ CREATE TABLE IF NOT EXISTS vip_password_reset_requests (
   FOREIGN KEY (handled_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE TABLE IF NOT EXISTS staff_assignments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  staff_user_id INTEGER NOT NULL,
-  client_id INTEGER NOT NULL,
-  service_id INTEGER NOT NULL,
-  appointment_date TEXT NOT NULL,
-  start_time TEXT NOT NULL,
-  notes TEXT,
-  status TEXT NOT NULL DEFAULT 'assigned'
-    CHECK (status IN ('assigned','in_progress','completed','cancelled')),
-  created_by INTEGER NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  FOREIGN KEY (staff_user_id) REFERENCES users(id),
-  FOREIGN KEY (client_id) REFERENCES clients(id),
-  FOREIGN KEY (service_id) REFERENCES services(id),
-  FOREIGN KEY (created_by) REFERENCES users(id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_staff_assignments_user_date
-ON staff_assignments(staff_user_id, appointment_date, start_time);
-
 CREATE TABLE IF NOT EXISTS staff_operation_batches (
   batch_id TEXT PRIMARY KEY,
   staff_user_id INTEGER NOT NULL,
