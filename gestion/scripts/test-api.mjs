@@ -43,10 +43,7 @@ assert.equal(serviceResponse.status, 200, "public service catalog should be avai
 const serviceData = await serviceResponse.json();
 assert.ok(serviceData.services?.length, "staging should contain at least one active service");
 const bookingDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0,10);
-const bookingResponse = await fetch(API + "/public/booking-requests", {
-  method: "POST",
-  headers: headers(),
-  body: JSON.stringify({
+const bookingPayload = { client_request_id:"booking-qa-" + randomUUID(),
     customer_name: "Clienta de reserva QA",
     phone: "+535" + String(Date.now()).slice(-7),
     email: "booking-test-" + Date.now() + "@example.test",
@@ -55,9 +52,15 @@ const bookingResponse = await fetch(API + "/public/booking-requests", {
     preferred_time: "10:30",
     notes: "Solicitud de prueba de integración",
     consent: true
-  })
-});
-assert.equal(bookingResponse.status, 201, "public booking request should be stored for manual review");
-assert.equal((await bookingResponse.json()).status, "pending_approval");
+};
+const bookingResponse = await fetch(API + "/public/booking-requests", { method:"POST", headers:headers(), body:JSON.stringify(bookingPayload) });
+assert.equal(bookingResponse.status,201,"public booking request should be stored for manual review");
+const bookingCreated=await bookingResponse.json();
+assert.equal(bookingCreated.status,"pending_approval");
+const bookingRetry=await fetch(API + "/public/booking-requests",{method:"POST",headers:headers(),body:JSON.stringify(bookingPayload)});
+assert.equal(bookingRetry.status,200,"offline retry with the same id must not create a duplicate");
+const bookingDuplicate=await bookingRetry.json();
+assert.equal(bookingDuplicate.duplicate,true);
+assert.equal(bookingDuplicate.request_id,bookingCreated.request_id);
 
 console.log("FL staging API checks passed: health, CORS, role gates, VIP registration, approval gate and duplicate protection.");
