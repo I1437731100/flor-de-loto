@@ -228,7 +228,7 @@ if(data.user.must_change_password){out.textContent="Debes cambiar tu contraseña
 await loadStaffWorkspace();out.textContent="Acceso validado. Espacio de trabajo cargado.";location.reload();return;
 }
 if(role==="staff"){session=null;sessionStorage.removeItem("fl_gestion_session");out.textContent="Esta interfaz está reservada a cuentas de trabajadoras.";return}
-if(data.user.must_change_password){out.textContent="Debes cambiar tu contraseña temporal antes de continuar.";return}
+if(data.user.must_change_password){out.textContent="Debes cambiar tu contraseña temporal antes de continuar.";location.reload();return}
 out.textContent="Sesión iniciada. Comprueba la sincronización antes de usar datos compartidos.";await syncNow();
 }catch(err){out.textContent=err.message}
 }
@@ -242,6 +242,14 @@ state.bookingQueue=Array.isArray(state.bookingQueue)?state.bookingQueue:[];
 state.pendingStaffOperations=Array.isArray(state.pendingStaffOperations)?state.pendingStaffOperations:[];
 meta=await getRecord("sync")||meta;
 try{session=JSON.parse(sessionStorage.getItem("fl_gestion_session")||"null")}catch{}
+if(session?.token&&API_BASE&&navigator.onLine&&role!=="client"){
+try{const vr=await fetch(API_BASE+"/auth/me",{headers:{"Authorization":"Bearer "+session.token}});if(!vr.ok)throw Error("Sesión vencida");const vd=await vr.json();session.user=vd.user;session.expires_at=vd.expires_at;sessionStorage.setItem("fl_gestion_session",JSON.stringify(session))}
+catch{session=null;sessionStorage.removeItem("fl_gestion_session")}
+}
+if(session?.user?.access_level===1&&role!=="staff"){location.replace("app-equipo.html");return}
+if(role==="staff"&&session?.user&&Number(session.user.access_level)!==1){location.replace("direccion.html");return}
+if(role==="owner"&&!session?.token&&!state.demo&&page!=="home"){location.replace("index.html");return}
+if(role==="owner"&&session?.user?.must_change_password&&page!=="home"){location.replace("index.html");return}
 const pages={home,agenda,clients,cash,services,inventory,team,reports,operations};
 if(role==="staff"){
 if(!session?.token){staffHome()}
@@ -262,7 +270,7 @@ try{
 const r=await fetch(API_BASE+"/auth/change-password",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.token},body:JSON.stringify(d)}),v=await r.json();
 if(!r.ok)throw Error(v.error||"No se pudo actualizar la contraseña.");
 session.user.must_change_password=false;sessionStorage.setItem("fl_gestion_session",JSON.stringify(session));
-await loadStaffWorkspace();location.reload();
+if(role==="staff")await loadStaffWorkspace();else await syncNow();location.reload();
 }catch(err){if(out)out.textContent=err.message}
 });
 $("#load-demo")?.addEventListener("click",async()=>{if(state.demo&&!confirm("Reemplazar el conjunto de demostración actual?"))return;state=demoData();await persist();location.reload()});
