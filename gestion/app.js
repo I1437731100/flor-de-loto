@@ -171,6 +171,47 @@ if(data.user.must_change_password){out.textContent="Debes cambiar tu contraseña
 out.textContent="Sesión iniciada. Comprueba la sincronización antes de usar datos compartidos.";await syncNow();
 }catch(err){out.textContent=err.message}
 }
-async function init(){db=await openDB();state={...EMPTY(),...(await getRecord("state")||{})};state.workOrders=Array.isArray(state.workOrders)?state.workOrders:[];state.inventoryMovements=Array.isArray(state.inventoryMovements)?state.inventoryMovements:[];state.vipRequests=Array.isArray(state.vipRequests)?state.vipRequests:[];state.bookingQueue=Array.isArray(state.bookingQueue)?state.bookingQueue:[];meta=await getRecord("sync")||meta;try{session=JSON.parse(sessionStorage.getItem("fl_gestion_session")||"null")}catch{}const pages={home,agenda,clients,cash,services,inventory,team,reports,operations};pages[page]();bindForms();if(!API_BASE){const b=$("#login-form button");if(b)b.disabled=true;const m=$("#login-result");if(m)m.textContent="Vista previa aislada: la conexión con los datos reales del salón está desactivada."}$("#sync-button")?.addEventListener("click",syncNow);$("#login-form")?.addEventListener("submit",login);$("#load-demo")?.addEventListener("click",async()=>{if(state.demo&&!confirm("Reemplazar el conjunto de demostración actual?"))return;state=demoData();await persist();location.reload()});$("#clear-demo")?.addEventListener("click",async()=>{if(!state.demo){alert("No hay datos de demostración activos.");return}if(!confirm("Borrar los datos de demostración de este dispositivo?"))return;state=EMPTY();meta.pending=true;await persist();location.reload()});window.addEventListener("online",()=>{updateStatus();if(role==="client")flushBookingQueue();else if(role==="owner"&&session?.token&&meta.pending)syncNow()});window.addEventListener("offline",updateStatus);updateStatus();if(role==="client"&&navigator.onLine)flushBookingQueue();if(role==="owner"&&navigator.onLine&&session?.token&&meta.pending&&!state.demo)syncNow();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});}
+async function init(){
+db=await openDB();
+state={...EMPTY(),...(await getRecord("state")||{})};
+state.workOrders=Array.isArray(state.workOrders)?state.workOrders:[];
+state.inventoryMovements=Array.isArray(state.inventoryMovements)?state.inventoryMovements:[];
+state.vipRequests=Array.isArray(state.vipRequests)?state.vipRequests:[];
+state.bookingQueue=Array.isArray(state.bookingQueue)?state.bookingQueue:[];
+state.pendingStaffOperations=Array.isArray(state.pendingStaffOperations)?state.pendingStaffOperations:[];
+meta=await getRecord("sync")||meta;
+try{session=JSON.parse(sessionStorage.getItem("fl_gestion_session")||"null")}catch{}
+const pages={home,agenda,clients,cash,services,inventory,team,reports,operations};
+if(role==="staff"){
+if(!session?.token){staffHome()}
+else if(session.user?.must_change_password){staffHome()}
+else{
+try{if(API_BASE&&navigator.onLine)await loadStaffWorkspace();if(["cash","services","team","reports"].includes(page)){staffHome()}else pages[page]()}
+catch(err){session=null;sessionStorage.removeItem("fl_gestion_session");staffHome();const m=$("#login-result");if(m)m.textContent="La sesión venció o no tienes permiso: "+err.message}
+}
+}else pages[page]();
+bindForms();
+if(!API_BASE){const b=$("#login-form button");if(b)b.disabled=true;const m=$("#login-result");if(m)m.textContent="La conexión con el servidor está desactivada en este entorno."}
+$("#sync-button")?.addEventListener("click",syncNow);
+$("#login-form")?.addEventListener("submit",login);
+$("#change-password-form")?.addEventListener("submit",async e=>{
+e.preventDefault();const out=$("#change-password-result");if(!API_BASE||!session?.token){if(out)out.textContent="No hay una sesión válida.";return}
+const d=Object.fromEntries(new FormData(e.target).entries());
+try{
+const r=await fetch(API_BASE+"/auth/change-password",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.token},body:JSON.stringify(d)}),v=await r.json();
+if(!r.ok)throw Error(v.error||"No se pudo actualizar la contraseña.");
+session.user.must_change_password=false;sessionStorage.setItem("fl_gestion_session",JSON.stringify(session));
+await loadStaffWorkspace();location.reload();
+}catch(err){if(out)out.textContent=err.message}
+});
+$("#load-demo")?.addEventListener("click",async()=>{if(state.demo&&!confirm("Reemplazar el conjunto de demostración actual?"))return;state=demoData();await persist();location.reload()});
+$("#clear-demo")?.addEventListener("click",async()=>{if(!state.demo){alert("No hay datos de demostración activos.");return}if(!confirm("Borrar los datos de demostración de este dispositivo?"))return;state=EMPTY();meta.pending=true;await persist();location.reload()});
+window.addEventListener("online",()=>{updateStatus();if(role==="client")flushBookingQueue();else if(role==="staff"&&session?.token&&(state.pendingStaffOperations||[]).length)syncStaffNow();else if(role==="owner"&&session?.token&&meta.pending)syncNow()});
+window.addEventListener("offline",updateStatus);
+updateStatus();
+if(role==="client"&&navigator.onLine)flushBookingQueue();
+if(role==="owner"&&navigator.onLine&&session?.token&&meta.pending&&!state.demo)syncNow();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+}
 init().catch(e=>{document.querySelector("#app").innerHTML='<div class="notice bad">No se pudo iniciar el almacenamiento local: '+esc(e.message)+'</div>'});
 })();
