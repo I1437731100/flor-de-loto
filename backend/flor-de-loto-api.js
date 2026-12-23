@@ -1099,6 +1099,32 @@ async function handle(req, env) {
     return reply(req,env,{ok:true,temporary_password:temporaryPassword,message:"Verifica la identidad y entrega la contraseña temporal por un canal privado. Deberá cambiarse al iniciar sesión."});
   }
 
+  // Revisión manual de solicitudes de cita creadas desde la interfaz pública.
+  if (path === "/public/booking-requests" && req.method === "GET") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para consultar solicitudes de citas." }, 403);
+    }
+    const rows = await env.DB.prepare("SELECT b.id,b.customer_name,b.phone,b.email,b.preferred_date,b.preferred_time,b.notes,b.status,b.created_at,s.name AS service_name FROM booking_requests b JOIN services s ON s.id=b.service_id WHERE b.status='pending_approval' ORDER BY b.created_at ASC LIMIT 200").all();
+    return reply(req, env, { requests: rows.results || [] });
+  }
+  const bookingReviewParts = path.split("/");
+  if (bookingReviewParts.length === 5 && bookingReviewParts[1] === "public" && bookingReviewParts[2] === "booking-requests" && bookingReviewParts[4] === "review" && req.method === "POST") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para revisar solicitudes de citas." }, 403);
+    }
+    const requestId = Number(bookingReviewParts[3]);
+    const body = await readBody(req);
+    const status = String(body?.status || "");
+    const notes = String(body?.review_notes || "").slice(0, 500);
+    if (!["approved", "rejected"].includes(status)) return reply(req, env, { error: "Selecciona una decisión válida." }, 400);
+    const result = await env.DB.prepare("UPDATE booking_requests SET status=?,reviewed_by=?,reviewed_at=datetime('now'),review_notes=? WHERE id=? AND status='pending_approval'").bind(status, actor.id, notes, requestId).run();
+    if (!result.meta?.changes) return reply(req, env, { error: "La solicitud no existe o ya fue revisada." }, 404);
+    await audit(env, actor.id, status === "approved" ? "booking_request.handled" : "booking_request.rejected", "Solicitud pública id " + requestId + (notes ? "; " + notes : ""));
+    return reply(req, env, { ok: true, status, message: status === "approved" ? "Solicitud marcada como atendida. Comprueba que la cita haya sido registrada en la agenda." : "Solicitud rechazada." });
+  }
+
   // Área operativa de trabajadoras. No se expone management/state.
   if (path === "/staff/workspace" && req.method === "GET") {
     const actor=await requireSession(req,env);
