@@ -43,7 +43,31 @@ bind("service-form",async d=>{state.services.push({id:id(),...d,price:Number(d.p
 bind("item-form",async d=>{state.inventory.push({id:id(),...d,stock:Number(d.stock),minimum:Number(d.minimum)});audit("inventory.created",d.name)});
 bind("staff-form",async d=>{state.staff.push({id:id(),...d});audit("staff.created",d.name)});
 }
-function demoData(){const base=EMPTY(),clients=[["Ana Pérez","5358000101"],["María López","5358000102"],["Elena Díaz","5358000103"],["Rosa Gómez","5358000104"],["Lucía Torres","5358000105"]];base.clients=clients.map((x,i)=>({id:"demo-c"+i,name:x[0],phone:x[1],birth:"",notes:"",createdAt:new Date().toISOString()}));base.appointments=Array.from({length:18},(_,i)=>({id:"demo-a"+i,client:base.clients[i%5].id,service:base.services[i%base.services.length].id,date:today(),time:String(9+Math.floor(i/2)).padStart(2,"0")+ (i%2?"30":"00"),status:i%4===0?"pending":"confirmed"}));base.transactions=[{id:"demo-t1",type:"income",amount:2500,currency:"CUP",date:today(),note:"Servicio de pestañas"},{id:"demo-t2",type:"income",amount:1800,currency:"CUP",date:today(),note:"Limpieza facial"},{id:"demo-t3",type:"expense",amount:650,currency:"CUP",date:today(),note:"Compra de materiales"},{id:"demo-t4",type:"income",amount:15,currency:"USD",date:today(),note:"Servicio especial"}];base.inventory=[{id:"demo-i1",name:"Pestañas",unit:"paquete",stock:4,minimum:2},{id:"demo-i2",name:"Gel limpiador",unit:"ml",stock:120,minimum:200},{id:"demo-i3",name:"Guantes",unit:"caja",stock:8,minimum:3}];base.staff=[{id:"demo-s1",name:"Trabajadora 1",role:"staff"},{id:"demo-s2",name:"Encargada",role:"manager"}];base.demo=true;base.audit=[{id:id(),at:new Date().toISOString(),action:"demo.loaded",detail:"Mes simulado con datos ficticios",user:"Sistema"}];return base}
+function demoData(){
+const base=EMPTY();
+const names=[["Ana Pérez","5358000101"],["María López","5358000102"],["Elena Díaz","5358000103"],["Rosa Gómez","5358000104"],["Lucía Torres","5358000105"],["Carla Ruiz","5358000106"],["Daniela Cruz","5358000107"],["Iris Vega","5358000108"],["Marta León","5358000109"],["Sofía Gil","5358000110"],["Paula Rey","5358000111"],["Nora Díaz","5358000112"]];
+base.clients=names.map((x,i)=>({id:"demo-c"+i,name:x[0],phone:x[1],birth:"",notes:"",createdAt:new Date().toISOString()}));
+base.services=base.services.map((s,i)=>({...s,price:[1800,2200,1500,1200,900][i]||1000}));
+const now=new Date(),year=now.getFullYear(),month=now.getMonth(),days=now.getDate();
+let appt=0,tx=0;
+for(let day=1;day<=days;day++){
+const date=year+"-"+String(month+1).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+const count=day%4===0?2:day%3===0?4:3;
+for(let j=0;j<count;j++){
+const client=base.clients[(day*2+j)%base.clients.length],service=base.services[(day+j)%base.services.length],time=["09:00","10:30","13:00","15:00"][j];
+const status=day===days&&j===count-1?"pending":(j===count-2&&day%5===0?"pending":"completed");
+base.appointments.push({id:"demo-a"+(++appt),client:client.id,service:service.id,date,time,status,createdAt:new Date(year,month,day,8).toISOString()});
+if(status==="completed"){base.transactions.push({id:"demo-t"+(++tx),type:"income",amount:service.price,currency:"CUP",date,note:"Servicio · "+service.name,appointmentId:"demo-a"+appt});}
+}
+if(day%3===0)base.transactions.push({id:"demo-t"+(++tx),type:"expense",amount:[450,780,320][day%3],currency:"CUP",date,note:["Materiales de trabajo","Higiene y limpieza","Transporte"][day%3]});
+if(day%8===0)base.transactions.push({id:"demo-t"+(++tx),type:"expense",amount:12,currency:"USD",date,note:"Compra de insumos importados"});
+}
+base.inventory=[{id:"demo-i1",name:"Pestañas",unit:"paquete",stock:4,minimum:2},{id:"demo-i2",name:"Gel limpiador",unit:"ml",stock:120,minimum:200},{id:"demo-i3",name:"Guantes",unit:"caja",stock:8,minimum:3},{id:"demo-i4",name:"Algodón",unit:"paquete",stock:6,minimum:2},{id:"demo-i5",name:"Cera depilatoria",unit:"g",stock:350,minimum:150},{id:"demo-i6",name:"Mascarillas faciales",unit:"unidad",stock:9,minimum:5}];
+base.staff=[{id:"demo-s1",name:"Propietaria",role:"owner"},{id:"demo-s2",name:"Encargada",role:"manager"},{id:"demo-s3",name:"Especialista en pestañas",role:"staff"},{id:"demo-s4",name:"Especialista facial",role:"staff"}];
+base.demo=true;
+base.audit=[{id:id(),at:new Date().toISOString(),action:"demo.loaded",detail:"Mes ficticio cargado: "+days+" días, "+appt+" citas y "+tx+" movimientos",user:"Sistema"}];
+return base
+}
 async function syncNow(){
 if(!navigator.onLine){alert("No hay Internet. Los datos siguen guardados en este dispositivo.");return}
 if(!session?.token){alert("Primero inicia sesión con una cuenta válida de FL Core.");return}
