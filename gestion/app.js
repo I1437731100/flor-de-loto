@@ -48,7 +48,7 @@ const loginPanel=authenticated?'<section class="card" style="margin-top:15px"><h
 const workArea=(authenticated||state.demo)?'<div class="grid three"><section class="card"><span class="muted">Citas de hoy</span><div class="metric">'+appointments+'</div></section><section class="card"><span class="muted">Cobros de hoy</span><div class="metric">'+money(income)+'</div></section><section class="card"><span class="muted">Gastos de hoy</span><div class="metric">'+money(expenses)+'</div></section></div><section class="card" style="margin-top:15px"><h2>¿Qué necesitas hacer?</h2>'+moduleLinks()+'</section>':'<div class="notice">Los módulos administrativos permanecen bloqueados hasta validar la contraseña.</div>';
 const demoPanel=allowDemo?'<section class="card" style="margin-top:15px"><h2>Práctica guiada</h2><p class="muted">Carga datos ficticios para probar las pantallas sin afectar el servidor ni los registros reales.</p><div class="actions"><button class="btn primary" id="load-demo">Cargar mes de demostración</button><button class="btn danger" id="clear-demo">Borrar datos de demostración</button></div></section>':"";
 shell("Inicio","Lo importante del salón, sin menús complicados.",demoNote+workArea+loginPanel+demoPanel);
-$("#owner-logout")?.addEventListener("click",async()=>{if(session?.token&&API_BASE)await fetch(API_BASE+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+session.token}}).catch(()=>{});session=null;sessionStorage.removeItem("fl_gestion_session");location.reload()});
+$("#owner-logout")?.addEventListener("click",async()=>{if(session?.token&&API_BASE)await fetch(API_BASE+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+session.token}}).catch(()=>{});session=null;sessionStorage.removeItem("fl_gestion_session");await deleteRecord("offlineAuth");location.reload()});
 }
 async function flushBookingQueue(){if(role!=="client"||!API_BASE||!navigator.onLine||!state.bookingQueue?.length)return;const pending=[...state.bookingQueue];for(const item of pending){try{const r=await fetch(API_BASE+"/public/booking-requests",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(item.payload)});if(!r.ok)continue;state.bookingQueue=state.bookingQueue.filter(x=>x.id!==item.id);await persist()}catch{break}}const out=$("#booking-result");if(out&&pending.length)out.textContent=state.bookingQueue.length?"Hay solicitudes guardadas pendientes de envío.":"Las solicitudes guardadas se enviaron al salón; quedan pendientes de aprobación."}
 async function loadPublicServices(){
@@ -316,7 +316,7 @@ const d=Object.fromEntries(new FormData(e.target).entries());
 try{
 const r=await fetch(API_BASE+"/auth/change-password",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.token},body:JSON.stringify(d)}),v=await r.json();
 if(!r.ok)throw Error(v.error||"No se pudo actualizar la contraseña.");
-session.user.must_change_password=false;sessionStorage.setItem("fl_gestion_session",JSON.stringify(session));
+session.user.must_change_password=false;sessionStorage.setItem("fl_gestion_session",JSON.stringify(session));await saveOfflineCredential(session.user.username,d.new_password,session);
 if(role==="staff")await loadStaffWorkspace();else await syncNow();location.reload();
 }catch(err){if(out)out.textContent=err.message}
 });
