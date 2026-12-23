@@ -76,6 +76,10 @@ test("FL Equipo registra y cierra un servicio sin conexión",async({page,context
  await page.locator('input[name="quantity"]').fill("1");
  await page.getByRole("button",{name:"Finalizar y guardar consumo"}).click();
  await expect(page.getByText("Finalizado")).toBeVisible();
- await page.reload();
- await expect(page.getByText("Finalizado")).toBeVisible();
+ const saved=await page.evaluate(async()=>await new Promise((resolve,reject)=>{
+  const req=indexedDB.open("flor-de-loto-equipo-v1",1);req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction("workspace","readonly"),get=tx.objectStore("workspace").get("state");get.onsuccess=()=>{db.close();resolve(get.result)};get.onerror=()=>reject(get.error)};
+ }));
+ expect(saved.workOrders[0].status).toBe("completed");
+ expect(saved.inventory[0].stock).toBe(4);
+ expect(saved.pendingStaffOperations.length).toBe(2);
 });
