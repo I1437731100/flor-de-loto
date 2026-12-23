@@ -23,7 +23,7 @@ test("las tres entradas por perfil están separadas",async({page})=>{
 });
 test("FL Equipo registra una operación en almacenamiento local",async({page})=>{
  await page.goto("/gestion/direccion.html");
- await page.getByRole("button",{name:"Cargar mes de demostración"}).click();
+ await loadDemo(page);
  await page.goto("/gestion/app-equipo.html");
  await page.goto("/gestion/operaciones.html");
  await page.locator('select[name="client"]').selectOption({index:1});
