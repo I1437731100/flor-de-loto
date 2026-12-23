@@ -1111,7 +1111,7 @@ async function handle(req, env) {
     for(const op of ops){
       if(!op||typeof op!=="object") return reply(req,env,{error:"Operación no válida."},400);
       if(op.type==="work.started"){
-        const w=op.work_order||{}, wid=String(w.id||""), cid=Number(w.client_id), sid=Number(w.service_id);
+        const w=op.work_order||{}, wid=String(w.id||""), cid=String(w.client_id||""), sid=String(w.service_id||"");
         if(!/^[A-Za-z0-9_-]{8,100}$/.test(wid)||!clients.has(cid)||!services.has(sid)||! /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(w.date||""))||! /^[0-9]{2}:[0-9]{2}$/.test(String(w.start||""))||String(w.notes||"").length>500) return reply(req,env,{error:"Datos del inicio de servicio no válidos."},400);
         if(!fl.workOrders.some(x=>String(x.id)===wid)) fl.workOrders.push({id:wid,client:String(cid),service:String(sid),date:w.date,start:w.start,notes:String(w.notes||""),status:"in_progress",operator:actor.username,createdAt:new Date().toISOString()});
         applied.push({type:op.type,work_order_id:wid});
