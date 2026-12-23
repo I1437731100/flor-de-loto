@@ -815,6 +815,31 @@ async function handle(req, env) {
     });
   }
 
+  // REACTIVAR CUENTA CON CONTRASEÑA TEMPORAL NUEVA Y REVOCACIÓN DE SESIONES ANTERIORES.
+  const activateParts = path.split("/");
+  if (activateParts.length === 4 && activateParts[1] === "users" && activateParts[3] === "activate" && req.method === "POST") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1) {
+      return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
+    }
+    const targetId = Number(activateParts[2]);
+    const target = await getUserById(env, targetId);
+    if (!target || !canManageTarget(actor, target.access_level)) {
+      return reply(req, env, { error: "Cuenta no encontrada o sin permiso." }, 404);
+    }
+    const temporaryPassword = randomToken(12);
+    const hash = await passwordHash(temporaryPassword);
+    await env.DB.prepare("UPDATE users SET active=1,password_hash=?,must_change_password=1,updated_at=datetime('now') WHERE id=?")
+      .bind(hash, targetId).run();
+    await env.DB.prepare("UPDATE sessions SET revoked=1 WHERE user_id=? AND revoked=0").bind(targetId).run();
+    await audit(env, actor.id, "user.activated", "Cuenta id " + targetId);
+    return reply(req, env, {
+      ok: true,
+      temporary_password: temporaryPassword,
+      message: "Cuenta reactivada. Entrega la contraseña temporal en privado; deberá cambiarse al entrar."
+    });
+  }
+
   // DESACTIVAR CUENTA Y REVOCAR TODAS SUS SESIONES.
   const deactivateMatch = path.match(/^\/users\/(\d+)\/deactivate$/);
   if (deactivateMatch && req.method === "POST") {
