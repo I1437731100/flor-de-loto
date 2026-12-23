@@ -21,9 +21,9 @@ const role=document.body.dataset.role||new URLSearchParams(location.search).get(
 function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE)};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function getRecord(key){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readonly"),r=t.objectStore(STORE).get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function putRecord(key,value){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readwrite");t.objectStore(STORE).put(value,key);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}
-async function persist(){meta.pending=true;await putRecord("state",state);await putRecord("sync",meta);updateStatus()}
+async function persist(){if(role==="staff"){await putRecord("state",state);updateStatus();return}meta.pending=true;await putRecord("state",state);await putRecord("sync",meta);updateStatus()}
 function audit(action,detail){state.audit.unshift({id:id(),at:new Date().toISOString(),action,detail,user:"Dispositivo local"});if(state.audit.length>1500)state.audit.length=1500}
-function updateStatus(){const e=$("#connection-status");if(!e)return;const online=navigator.onLine;e.textContent=online?(meta.pending?"Pendiente de sincronizar":"Con conexión"):"Sin Internet · Guardado en este dispositivo";e.className="status"+(online&&!meta.pending?"":" offline");const s=$("#sync-note");if(s)s.textContent=meta.pending?"Hay cambios guardados en este dispositivo que todavía no están confirmados por el servidor.":"El almacenamiento local está activo."}
+function updateStatus(){const e=$("#connection-status");if(!e)return;const online=navigator.onLine,pending=role==="staff"?(state.pendingStaffOperations||[]).length>0:meta.pending;e.textContent=online?(pending?"Pendiente de sincronizar":"Con conexión"):"Sin Internet · Guardado en este dispositivo";e.className="status"+(online&&!pending?"":" offline");const s=$("#sync-note");if(s)s.textContent=pending?"Hay operaciones guardadas en este dispositivo que todavía no están confirmadas por el servidor.":"El almacenamiento local está activo."}
 function nav(){const homeFile=role==="staff"?"app-equipo.html":role==="client"?"clientas.html":"direccion.html";const links=[[homeFile,"⌂","Inicio","home"],["operaciones.html","✦","Operaciones","operations"],["agenda.html","▦","Citas","agenda"],["clientes.html","♙","Clientas","clients"],["caja.html","＄","Caja","cash"],["servicios.html","✧","Servicios","services"],["inventario.html","▤","Inventario","inventory"],["equipo.html","♧","Equipo","team"],["informes.html","▥","Informes","reports"]];const allowed=role==="client"?[]:role==="staff"?["home","operations","agenda","clients","services","inventory"]:["home","agenda","clients","cash","services","inventory","team","reports"];return links.filter(x=>allowed.includes(x[3])).map(x=>'<a class="navlink '+(x[3]===page?"active":"")+'" href="'+x[0]+(role==="staff"?"?role=staff":"")+'"><span class="ico">'+x[1]+'</span>'+x[2]+'</a>').join("")}
 function shell(title,subtitle,body){const homeFile=role==="staff"?"app-equipo.html":role==="client"?"clientas.html":"direccion.html";const publicButton=role==="client"?' <a class="btn" href="https://flor-de-loto-d0q.pages.dev/" target="_blank" rel="noopener">Web pública</a>':"";const syncButton=role==="client"?"":'<button class="btn ghost" id="sync-button" type="button">↻ Sincronizar</button>';document.title=title+" · FL Gestión";$("#app").innerHTML='<header class="topbar"><a class="brand" href="'+homeFile+(role==="staff"?"?role=staff":"")+'"><img src="assets/fl-icon.svg" alt=""><span><strong>Flor de Loto</strong><small>GESTIÓN · ATELIER DE BELLEZA</small></span></a><div class="top-actions"><span id="connection-status" class="status"></span>'+syncButton+publicButton+'</div></header><nav class="mobile-nav">'+nav()+'</nav><div class="layout"><aside class="sidebar">'+nav()+'</aside><main><div class="page-head"><div><span class="eyebrow">Flor de Loto · Gestión sencilla</span><h1>'+title+'</h1><p>'+subtitle+'</p></div></div><div class="syncbar"><span id="sync-note"></span><span>Datos locales guardados en este dispositivo</span></div><div class="notice">VERSIÓN DE VALIDACIÓN · No introducir datos personales reales ni utilizar como caja oficial. La autorización por módulo y la sincronización multi-dispositivo deben completarse y probarse antes de producción.</div>'+body+'</main></div><footer class="footer">Flor de Loto · Herramienta interna. Los datos de demostración están separados de los registros reales.</footer>'}
 function table(headers,rows){if(!rows.length)return '<div class="empty">Todavía no hay registros.</div>';return '<div class="table-wrap"><table><thead><tr>'+headers.map(x=>"<th>"+x+"</th>").join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'}
@@ -103,7 +103,31 @@ base.demo=true;
 base.audit=[{id:id(),at:new Date().toISOString(),action:"demo.loaded",detail:"Mes ficticio cargado: "+days+" días, "+appt+" citas y "+tx+" movimientos",user:"Sistema"}];
 return base
 }
+async function loadStaffWorkspace(){
+if(!session?.token||!API_BASE)throw Error("Inicia sesión con una cuenta de trabajadora y conexión.");
+const r=await fetch(API_BASE+"/staff/workspace",{headers:{"Accept":"application/json","Authorization":"Bearer "+session.token}});
+const data=await r.json().catch(()=>({}));
+if(!r.ok)throw Error(data.error||"No se pudo cargar el espacio de trabajo.");
+const pending=(state.pendingStaffOperations||[]).length>0;
+state.clients=Array.isArray(data.clients)?data.clients:[];state.services=Array.isArray(data.services)?data.services:[];
+if(!pending){state.inventory=Array.isArray(data.inventory)?data.inventory:[];state.workOrders=Array.isArray(data.workOrders)?data.workOrders:[]}
+state.staffRevision=Number(data.revision||0);
+await putRecord("state",state);updateStatus();return data;
+}
+async function syncStaffNow(){
+if(role!=="staff")return;
+if(!API_BASE||!navigator.onLine){alert("Sin conexión: las operaciones siguen guardadas en este teléfono.");return}
+if(!session?.token){alert("Inicia sesión con tu cuenta de trabajadora.");return}
+const ops=state.pendingStaffOperations||[];if(!ops.length){alert("No hay operaciones pendientes de sincronizar.");return}
+try{
+const batchId=id(),r=await fetch(API_BASE+"/staff/operations/sync",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer "+session.token},body:JSON.stringify({batch_id:batchId,revision:Number(state.staffRevision||0),operations:ops})});
+const data=await r.json().catch(()=>({}));
+if(!r.ok){if(r.status===409&&Number.isInteger(Number(data.revision)))state.staffRevision=Number(data.revision);await putRecord("state",state);updateStatus();throw Error(data.error||"El servidor rechazó la sincronización.")}
+state.pendingStaffOperations=[];await loadStaffWorkspace();await putRecord("state",state);updateStatus();alert("Operaciones confirmadas por el servidor.");
+}catch(err){alert("No se pudo sincronizar: "+err.message+" Los datos locales permanecen guardados.")}
+}
 async function syncNow(){
+if(role==="staff")return syncStaffNow();
 if(!API_BASE){alert("La sincronización está desactivada en esta vista previa. Usa solo los datos de demostración.");return}
 if(!navigator.onLine){alert("No hay Internet. Los datos siguen guardados en este dispositivo.");return}
 if(!session?.token){alert("Primero inicia sesión con una cuenta válida de FL Core.");return}
