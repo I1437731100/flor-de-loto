@@ -284,6 +284,28 @@ async function usernameOrEmailExists(env, username, email, exceptId = null) {
   return !!row;
 }
 
+
+async function findVipSession(req, env) {
+  const token=bearer(req); if(!token) return null;
+  const hash=await sha256(token);
+  return await env.DB.prepare("SELECT s.id AS session_id,s.vip_account_id,s.expires_at,v.id,v.full_name,v.phone,v.email,v.status,v.must_change_password,v.client_id FROM vip_sessions s JOIN vip_accounts v ON v.id=s.vip_account_id WHERE s.token_hash=? AND s.revoked=0 AND s.expires_at>datetime('now') AND v.status='active' LIMIT 1").bind(hash).first();
+}
+async function createVipSession(accountId,env) {
+  const token=randomToken(32), hash=await sha256(token), sessionId=randomToken(16);
+  const expiration=await env.DB.prepare("SELECT datetime('now', ?) AS expiration").bind("+7 days").first();
+  await env.DB.prepare("INSERT INTO vip_sessions (id,vip_account_id,token_hash,expires_at,revoked,created_at) VALUES (?,?,?,?,0,datetime('now'))").bind(sessionId,accountId,hash,expiration.expiration).run();
+  return {access_token:token,expires_at:expiration.expiration};
+}
+function publicVipAccount(a){return {id:a.id,full_name:a.full_name,phone:a.phone,email:a.email,status:a.status,must_change_password:Number(a.must_change_password)===1};}
+async function rateAllowed(env,bucket,maxRequests=10,windowMinutes=15){
+  const row=await env.DB.prepare("INSERT INTO api_rate_limits (bucket_key,window_started_at,request_count) VALUES (?,datetime('now'),1) ON CONFLICT(bucket_key) DO UPDATE SET window_started_at=CASE WHEN window_started_at<=datetime('now',?) THEN datetime('now') ELSE window_started_at END,request_count=CASE WHEN window_started_at<=datetime('now',?) THEN 1 ELSE request_count+1 END RETURNING request_count").bind(bucket,"-"+windowMinutes+" minutes","-"+windowMinutes+" minutes").first();
+  return Number(row?.request_count||0)<=maxRequests;
+}
+async function requestBucket(req,env,label,maxRequests,windowMinutes=15){
+  const ip=req.headers.get("CF-Connecting-IP")||"unknown";
+  return await rateAllowed(env,label+":"+await sha256(ip),maxRequests,windowMinutes);
+}
+
 async function handle(req, env) {
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -949,6 +971,184 @@ async function handle(req, env) {
       status: "pending_approval",
       message: "Solicitud recibida; la cita queda pendiente de aprobación."
     }, 201);
+  }
+
+
+  // VIP: registro con aprobación manual, acceso y recuperación asistida.
+  if (path === "/vip/register" && req.method === "POST") {
+    if (!(await requestBucket(req,env,"vip-register",5,15))) return reply(req,env,{error:"Demasiados intentos. Espera antes de volver a intentarlo."},429);
+    const b=await readBody(req); if(!b) return reply(req,env,{error:"JSON inválido."},400);
+    const name=String(b.full_name||"").trim(), phone=String(b.phone||"").trim(), email=String(b.email||"").trim().toLowerCase();
+    if(!name||name.length>120||! /^[+0-9 ()-]{7,30}$/.test(phone)||!validEmail(email)||!email||!validPassword(b.password)||b.consent!==true)
+      return reply(req,env,{error:"Revisa nombre, teléfono, correo, contraseña y consentimiento. La contraseña debe tener al menos 10 caracteres."},400);
+    const hash=await passwordHash(b.password);
+    try {
+      const result=await env.DB.prepare("INSERT INTO vip_accounts (full_name,phone,email,password_hash,status,consent,consent_at,created_at,updated_at) VALUES (?,?,?,?,'pending_approval',1,datetime('now'),datetime('now'),datetime('now'))").bind(name,phone,email,hash).run();
+      return reply(req,env,{ok:true,request_id:result.meta?.last_row_id||null,status:"pending_approval",message:"Solicitud VIP recibida. El salón verificará tu identidad y aprobará la cuenta antes de habilitar el acceso."},201);
+    } catch { return reply(req,env,{error:"No se pudo registrar la cuenta. Comprueba si el teléfono o correo ya están registrados."},409); }
+  }
+  if (path === "/vip/login" && req.method === "POST") {
+    if (!(await requestBucket(req,env,"vip-login",10,15))) return reply(req,env,{error:"Demasiados intentos. Espera antes de volver a intentarlo."},429);
+    const b=await readBody(req); if(!b) return reply(req,env,{error:"JSON inválido."},400);
+    const identifier=String(b.identifier||"").trim(), password=String(b.password||"");
+    if(!identifier||!password||password.length>1024) return reply(req,env,{error:"Correo o teléfono y contraseña son obligatorios."},400);
+    const a=await env.DB.prepare("SELECT id,full_name,phone,email,password_hash,status,must_change_password FROM vip_accounts WHERE email=? COLLATE NOCASE OR phone=? LIMIT 1").bind(identifier,identifier).first();
+    if(!a||!(await verifyPassword(password,a.password_hash))) return reply(req,env,{error:"Credenciales no válidas."},401);
+    if(a.status!=="active") return reply(req,env,{error:a.status==="pending_approval"?"Tu solicitud VIP todavía está pendiente de aprobación.":"La cuenta no está disponible. Contacta con el salón."},403);
+    return reply(req,env,{...(await createVipSession(a.id,env)),user:publicVipAccount(a)});
+  }
+  if (path === "/vip/me" && req.method === "GET") {
+    const a=await findVipSession(req,env); if(!a) return reply(req,env,{error:"Sesión VIP inválida o vencida."},401);
+    return reply(req,env,{user:publicVipAccount(a),expires_at:a.expires_at});
+  }
+  if (path === "/vip/change-password" && req.method === "POST") {
+    const a=await findVipSession(req,env); if(!a) return reply(req,env,{error:"Sesión VIP inválida o vencida."},401);
+    const b=await readBody(req); if(!b||!validPassword(b.new_password)) return reply(req,env,{error:"La nueva contraseña debe tener al menos 10 caracteres."},400);
+    const stored=await env.DB.prepare("SELECT password_hash FROM vip_accounts WHERE id=?").bind(a.id).first();
+    if(!stored||!(await verifyPassword(String(b.current_password||""),stored.password_hash))) return reply(req,env,{error:"La contraseña actual no es correcta."},401);
+    await env.DB.prepare("UPDATE vip_accounts SET password_hash=?,must_change_password=0,updated_at=datetime('now') WHERE id=?").bind(await passwordHash(b.new_password),a.id).run();
+    await env.DB.prepare("UPDATE vip_sessions SET revoked=1 WHERE vip_account_id=? AND id<>? AND revoked=0").bind(a.id,a.session_id).run();
+    return reply(req,env,{ok:true,message:"Contraseña actualizada."});
+  }
+  if (path === "/vip/logout" && req.method === "POST") {
+    const token=bearer(req); if(token) await env.DB.prepare("UPDATE vip_sessions SET revoked=1 WHERE token_hash=?").bind(await sha256(token)).run();
+    return reply(req,env,{ok:true});
+  }
+  if (path === "/vip/password-reset-requests" && req.method === "POST") {
+    if (!(await requestBucket(req,env,"vip-reset",3,60))) return reply(req,env,{error:"Demasiadas solicitudes. Inténtalo más tarde."},429);
+    const b=await readBody(req), contact=String(b?.contact||"").trim().slice(0,254);
+    if(!contact) return reply(req,env,{error:"Indica el correo o teléfono de la cuenta."},400);
+    const a=await env.DB.prepare("SELECT id FROM vip_accounts WHERE email=? COLLATE NOCASE OR phone=? LIMIT 1").bind(contact,contact).first();
+    await env.DB.prepare("INSERT INTO vip_password_reset_requests (vip_account_id,contact,status,created_at) VALUES (?,?,'pending',datetime('now'))").bind(a?.id||null,contact).run();
+    return reply(req,env,{ok:true,message:"Si existe una cuenta con esos datos, el salón revisará la solicitud y contactará contigo para verificar tu identidad."},202);
+  }
+  if (path === "/vip/requests" && req.method === "GET") {
+    const actor=await requireSession(req,env);
+    if(!actor||![0,3].includes(Number(actor.access_level))||Number(actor.must_change_password)===1) return reply(req,env,{error:"No tienes permiso para consultar solicitudes VIP."},403);
+    const rows=await env.DB.prepare("SELECT id,full_name,phone,email,status,created_at FROM vip_accounts WHERE status='pending_approval' ORDER BY created_at ASC LIMIT 100").all();
+    return reply(req,env,{requests:rows.results||[]});
+  }
+  const vr=path.split("/");
+  if(vr.length===5&&vr[1]==="vip"&&vr[2]==="requests"&&["approve","reject"].includes(vr[4])&&req.method==="POST"){
+    const actor=await requireSession(req,env);
+    if(!actor||![0,3].includes(Number(actor.access_level))||Number(actor.must_change_password)===1) return reply(req,env,{error:"No tienes permiso para gestionar cuentas VIP."},403);
+    const accountId=Number(vr[3]), action=vr[4], a=await env.DB.prepare("SELECT * FROM vip_accounts WHERE id=?").bind(accountId).first();
+    if(!a||a.status!=="pending_approval") return reply(req,env,{error:"Solicitud no encontrada o ya revisada."},404);
+    if(action==="reject"){
+      await env.DB.prepare("UPDATE vip_accounts SET status='rejected',updated_at=datetime('now') WHERE id=? AND status='pending_approval'").bind(accountId).run();
+      await audit(env,actor.id,"vip.rejected","Solicitud VIP id "+accountId);
+      return reply(req,env,{ok:true,status:"rejected"});
+    }
+    let client=await env.DB.prepare("SELECT id,phone,email FROM clients WHERE phone=? OR email=? COLLATE NOCASE LIMIT 1").bind(a.phone,a.email).first();
+    if(client&&(client.phone!==a.phone||String(client.email).toLowerCase()!==String(a.email).toLowerCase())) return reply(req,env,{error:"Existe una ficha con datos parcialmente coincidentes. Revisa la identidad antes de vincularla."},409);
+    if(!client){
+      const created=await env.DB.prepare("INSERT INTO clients (full_name,phone,email,active,created_at,updated_at) VALUES (?,?,?,1,datetime('now'),datetime('now'))").bind(a.full_name,a.phone,a.email).run();
+      client={id:created.meta?.last_row_id};
+    }
+    await env.DB.prepare("UPDATE vip_accounts SET status='active',client_id=?,approved_by=?,approved_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND status='pending_approval'").bind(client.id,actor.id,accountId).run();
+    await audit(env,actor.id,"vip.approved","Solicitud VIP id "+accountId+"; ficha clienta "+client.id);
+    return reply(req,env,{ok:true,status:"active",client_id:client.id});
+  }
+  if (path === "/vip/password-reset-requests" && req.method === "GET") {
+    const actor=await requireSession(req,env);
+    if(!actor||![0,3].includes(Number(actor.access_level))||Number(actor.must_change_password)===1) return reply(req,env,{error:"No tienes permiso para consultar solicitudes."},403);
+    const rows=await env.DB.prepare("SELECT id,vip_account_id,contact,status,created_at FROM vip_password_reset_requests WHERE status='pending' ORDER BY created_at ASC LIMIT 100").all();
+    return reply(req,env,{requests:rows.results||[]});
+  }
+  const vpr=path.split("/");
+  if(vpr.length===5&&vpr[1]==="vip"&&vpr[2]==="password-reset-requests"&&vpr[4]==="reset"&&req.method==="POST"){
+    const actor=await requireSession(req,env);
+    if(!actor||![0,3].includes(Number(actor.access_level))||Number(actor.must_change_password)===1) return reply(req,env,{error:"No tienes permiso para restablecer contraseñas VIP."},403);
+    const requestId=Number(vpr[3]), request=await env.DB.prepare("SELECT * FROM vip_password_reset_requests WHERE id=? AND status='pending'").bind(requestId).first();
+    if(!request) return reply(req,env,{error:"Solicitud no encontrada o ya revisada."},404);
+    if(!request.vip_account_id){
+      await env.DB.prepare("UPDATE vip_password_reset_requests SET status='rejected',handled_by=?,handled_at=datetime('now') WHERE id=?").bind(actor.id,requestId).run();
+      return reply(req,env,{error:"No se encontró una cuenta coincidente. No se emitió una contraseña."},404);
+    }
+    const temporaryPassword=randomToken(12), hash=await passwordHash(temporaryPassword);
+    await env.DB.prepare("UPDATE vip_accounts SET password_hash=?,must_change_password=1,updated_at=datetime('now') WHERE id=?").bind(hash,request.vip_account_id).run();
+    await env.DB.prepare("UPDATE vip_sessions SET revoked=1 WHERE vip_account_id=? AND revoked=0").bind(request.vip_account_id).run();
+    await env.DB.prepare("UPDATE vip_password_reset_requests SET status='completed',handled_by=?,handled_at=datetime('now') WHERE id=?").bind(actor.id,requestId).run();
+    await audit(env,actor.id,"vip.password_reset","Solicitud de recuperación id "+requestId);
+    return reply(req,env,{ok:true,temporary_password:temporaryPassword,message:"Verifica la identidad y entrega la contraseña temporal por un canal privado. Deberá cambiarse al iniciar sesión."});
+  }
+
+  // Área operativa de trabajadoras. No se expone management/state.
+  if (path === "/staff/workspace" && req.method === "GET") {
+    const actor=await requireSession(req,env);
+    if(!actor||Number(actor.access_level)!==1||Number(actor.must_change_password)===1) return reply(req,env,{error:"Se requiere una cuenta activa de trabajadora."},403);
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS management_state (id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL DEFAULT 0,payload TEXT NOT NULL DEFAULT '{}',updated_by INTEGER,updated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    await env.DB.prepare("INSERT OR IGNORE INTO management_state (id,revision,payload,updated_by) VALUES (1,0,'{}',?)").bind(actor.id).run();
+    const row=await env.DB.prepare("SELECT revision,payload FROM management_state WHERE id=1").first();
+    let full={}; try{full=JSON.parse(row?.payload||"{}")}catch{}
+    const fl=full.flPwa&&typeof full.flPwa==="object"?full.flPwa:{};
+    const assignments=await env.DB.prepare("SELECT a.id,a.client_id,c.full_name AS client_name,c.phone AS client_phone,a.service_id,s.name AS service_name,a.appointment_date,a.start_time,a.notes,a.status FROM staff_assignments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id WHERE a.staff_user_id=? AND a.status IN ('assigned','in_progress') ORDER BY a.appointment_date,a.start_time LIMIT 200").bind(actor.id).all();
+    const clients=await env.DB.prepare("SELECT DISTINCT c.id,c.full_name AS name,c.phone FROM clients c JOIN staff_assignments a ON a.client_id=c.id WHERE a.staff_user_id=? AND c.active=1 ORDER BY c.full_name LIMIT 200").bind(actor.id).all();
+    const services=await env.DB.prepare("SELECT DISTINCT s.id,s.name,s.description,s.price,s.duration_minutes AS minutes,s.active FROM services s JOIN staff_assignments a ON a.service_id=s.id WHERE a.staff_user_id=? AND s.active=1 ORDER BY s.name").bind(actor.id).all();
+    const inventory=(Array.isArray(fl.inventory)?fl.inventory:[]).map(x=>({id:x.id,name:x.name,unit:x.unit,stock:Number(x.stock||0)}));
+    return reply(req,env,{revision:Number(row?.revision||0),assignments:assignments.results||[],clients:clients.results||[],services:services.results||[],inventory});
+  }
+  if (path === "/staff/operations/sync" && req.method === "POST") {
+    const actor=await requireSession(req,env);
+    if(!actor||Number(actor.access_level)!==1||Number(actor.must_change_password)===1) return reply(req,env,{error:"Se requiere una cuenta activa de trabajadora."},403);
+    const b=await readBody(req), batchId=String(b?.batch_id||""), expected=Number(b?.revision), ops=b?.operations;
+    if(!/^[A-Za-z0-9_-]{16,100}$/.test(batchId)||!Number.isInteger(expected)||expected<0||!Array.isArray(ops)||ops.length<1||ops.length>50) return reply(req,env,{error:"Lote de operaciones no válido."},400);
+    const prior=await env.DB.prepare("SELECT staff_user_id,status,applied_revision FROM staff_operation_batches WHERE batch_id=?").bind(batchId).first();
+    if(prior&&Number(prior.staff_user_id)!==Number(actor.id)) return reply(req,env,{error:"Identificador de lote no válido."},409);
+    if(prior?.status==="applied") return reply(req,env,{ok:true,duplicate:true,revision:Number(prior.applied_revision)});
+    const row=await env.DB.prepare("SELECT revision,payload FROM management_state WHERE id=1").first();
+    if(!row) return reply(req,env,{error:"Estado central no inicializado."},503);
+    if(Number(row.revision)!==expected) return reply(req,env,{error:"El estado central cambió. Actualiza la información antes de volver a sincronizar.",revision:Number(row.revision)},409);
+    let full; try{full=JSON.parse(row.payload||"{}")}catch{return reply(req,env,{error:"Estado central ilegible."},500)}
+    if(!full.flPwa||typeof full.flPwa!=="object") full.flPwa={};
+    const fl=full.flPwa;
+    if(!Array.isArray(fl.workOrders)) fl.workOrders=[];
+    if(!Array.isArray(fl.inventory)) fl.inventory=[];
+    if(!Array.isArray(fl.inventoryMovements)) fl.inventoryMovements=[];
+    const clients=new Set((await env.DB.prepare("SELECT id FROM clients WHERE active=1").all()).results.map(x=>Number(x.id)));
+    const services=new Set((await env.DB.prepare("SELECT id FROM services WHERE active=1").all()).results.map(x=>Number(x.id)));
+    const applied=[];
+    for(const op of ops){
+      if(!op||typeof op!=="object") return reply(req,env,{error:"Operación no válida."},400);
+      if(op.type==="work.started"){
+        const w=op.work_order||{}, wid=String(w.id||""), cid=Number(w.client_id), sid=Number(w.service_id);
+        if(!/^[A-Za-z0-9_-]{8,100}$/.test(wid)||!clients.has(cid)||!services.has(sid)||! /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(String(w.date||""))||! /^[0-9]{2}:[0-9]{2}$/.test(String(w.start||""))||String(w.notes||"").length>500) return reply(req,env,{error:"Datos del inicio de servicio no válidos."},400);
+        if(!fl.workOrders.some(x=>String(x.id)===wid)) fl.workOrders.push({id:wid,client:String(cid),service:String(sid),date:w.date,start:w.start,notes:String(w.notes||""),status:"in_progress",operator:actor.username,createdAt:new Date().toISOString()});
+        applied.push({type:op.type,work_order_id:wid});
+      }else if(op.type==="work.completed"){
+        const wid=String(op.work_order_id||""), work=fl.workOrders.find(x=>String(x.id)===wid);
+        if(!work||work.status!=="in_progress"||work.operator!==actor.username) return reply(req,env,{error:"El servicio no existe, no está en curso o pertenece a otra cuenta."},409);
+        const consumption=Array.isArray(op.consumption)?op.consumption:[];
+        if(consumption.length>20) return reply(req,env,{error:"Demasiados productos en un cierre."},400);
+        for(const use of consumption){
+          const item=fl.inventory.find(x=>String(x.id)===String(use.item_id||"")), qty=Number(use.quantity);
+          if(!item||!Number.isFinite(qty)||qty<=0||Number(item.stock)<qty) return reply(req,env,{error:"No hay existencias suficientes o el producto no existe."},409);
+          item.stock=Number(item.stock)-qty;
+          fl.inventoryMovements.push({id:randomToken(12),item:item.id,quantity:-qty,workOrder:wid,at:new Date().toISOString(),note:String(op.closing_note||"Consumo registrado por el equipo").slice(0,500)});
+        }
+        work.status="completed";work.completedAt=new Date().toISOString();work.closingNote=String(op.closing_note||"").slice(0,500);
+        applied.push({type:op.type,work_order_id:wid,products:consumption.length});
+      }else return reply(req,env,{error:"Tipo de operación no autorizado."},403);
+    }
+    const payload=JSON.stringify({batch_id:batchId,operations:applied}), newState=JSON.stringify(full), detail="Lote "+batchId+"; operaciones "+ops.length;
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO staff_operation_batches (batch_id,staff_user_id,payload,status,created_at) VALUES (?,?,?,'pending',datetime('now'))").bind(batchId,actor.id,payload),
+      env.DB.prepare("UPDATE management_state SET payload=?,revision=revision+1,updated_by=?,updated_at=datetime('now') WHERE id=1 AND revision=? AND EXISTS (SELECT 1 FROM staff_operation_batches WHERE batch_id=? AND staff_user_id=? AND status='pending')").bind(newState,actor.id,expected,batchId,actor.id),
+      env.DB.prepare("UPDATE staff_operation_batches SET status='applied',applied_revision=?,applied_at=datetime('now') WHERE batch_id=? AND staff_user_id=? AND status='pending' AND changes()=1").bind(expected+1,batchId,actor.id),
+      env.DB.prepare("INSERT INTO audit_log (user_id,action,details,created_at) SELECT ?,'staff.operations_sync',?,datetime('now') WHERE EXISTS (SELECT 1 FROM staff_operation_batches WHERE batch_id=? AND staff_user_id=? AND status='applied') AND NOT EXISTS (SELECT 1 FROM audit_log WHERE user_id=? AND action='staff.operations_sync' AND details=?)").bind(actor.id,detail,batchId,actor.id,actor.id,detail)
+    ]);
+    const result=await env.DB.prepare("SELECT status,applied_revision FROM staff_operation_batches WHERE batch_id=? AND staff_user_id=?").bind(batchId,actor.id).first();
+    if(result?.status!=="applied"){
+      const current=await env.DB.prepare("SELECT revision FROM management_state WHERE id=1").first();
+      return reply(req,env,{error:"Conflicto de sincronización. Los datos locales se conservaron.",revision:Number(current?.revision||0)},409);
+    }
+    return reply(req,env,{ok:true,revision:Number(result.applied_revision),operations:ops.length});
+  }
+  if (path === "/staff/operations" && req.method === "GET") {
+    const actor=await requireSession(req,env);
+    if(!actor||![0,3].includes(Number(actor.access_level))||Number(actor.must_change_password)===1) return reply(req,env,{error:"No tienes permiso para consultar la auditoría del equipo."},403);
+    const rows=await env.DB.prepare("SELECT b.batch_id,b.staff_user_id,u.username,b.payload,b.status,b.applied_revision,b.created_at,b.applied_at FROM staff_operation_batches b JOIN users u ON u.id=b.staff_user_id ORDER BY b.created_at DESC LIMIT 200").all();
+    return reply(req,env,{batches:rows.results||[]});
   }
 
   return reply(req, env, { error: "Ruta no encontrada." }, 404);
