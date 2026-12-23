@@ -85,7 +85,7 @@ accountPanel='<section class="card" style="margin-top:15px"><h2>Sesión activa</
 }
 shell("Área de trabajo","Operaciones del día y tareas del salón.",'<div class="notice">Acceso operativo del equipo: no incluye caja, informes financieros ni administración de cuentas.</div><div class="module-grid"><a class="module" href="equipo-operaciones.html"><b>Operaciones</b><small>Registrar servicios</small></a><a class="module" href="equipo-agenda.html"><b>Agenda</b><small>Consultar citas</small></a><a class="module" href="equipo-clientas.html"><b>Clientas</b><small>Datos de atención</small></a><a class="module" href="equipo-inventario.html"><b>Productos</b><small>Existencias</small></a></div>'+accountPanel);
 $("#sync-button-inline")?.addEventListener("click",syncStaffNow);
-$("#staff-logout")?.addEventListener("click",async()=>{if(session?.token&&API_BASE)await fetch(API_BASE+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+session.token}}).catch(()=>{});session=null;sessionStorage.removeItem("fl_gestion_session");location.reload()});
+$("#staff-logout")?.addEventListener("click",async()=>{if(session?.token&&API_BASE)await fetch(API_BASE+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+session.token}}).catch(()=>{});session=null;sessionStorage.removeItem("fl_gestion_session");await deleteRecord("offlineAuth");location.reload()});
 }
 function operations(){
 const active=state.workOrders.filter(x=>x.status==="in_progress");
