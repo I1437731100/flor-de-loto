@@ -16,7 +16,7 @@ const preflight = await fetch(API + "/vip/register", {
 assert.equal(preflight.status, 204, "VIP registration CORS preflight should pass");
 assert.equal(preflight.headers.get("access-control-allow-origin"), ORIGIN);
 
-for (const [path, expected] of [["/management/state",403],["/staff/workspace",403],["/vip/me",401]]) {
+for (const [path, expected] of [["/management/state",403],["/staff/workspace",403],["/public/booking-requests",403],["/vip/me",401]]) {
   const response = await fetch(API + path);
   assert.equal(response.status, expected, path + " must reject unauthenticated access");
 }
@@ -36,5 +36,27 @@ assert.equal(pendingLogin.status,403,"unapproved VIP account must not log in");
 
 const duplicate = await fetch(API + "/vip/register", { method:"POST", headers:headers(), body:JSON.stringify(registration) });
 assert.equal(duplicate.status,409,"duplicate VIP email/phone must be rejected");
+
+
+const serviceResponse = await fetch(API + "/public/services", { headers: { Origin: ORIGIN } });
+assert.equal(serviceResponse.status, 200, "public service catalog should be available");
+const serviceData = await serviceResponse.json();
+assert.ok(serviceData.services?.length, "staging should contain at least one active service");
+const bookingResponse = await fetch(API + "/public/booking-requests", {
+  method: "POST",
+  headers: headers(),
+  body: JSON.stringify({
+    customer_name: "Clienta de reserva QA",
+    phone: "+535" + String(Date.now()).slice(-7),
+    email: "booking-test-" + Date.now() + "@example.test",
+    service_id: serviceData.services[0].id,
+    preferred_date: "2026-12-29",
+    preferred_time: "10:30",
+    notes: "Solicitud de prueba de integración",
+    consent: true
+  })
+});
+assert.equal(bookingResponse.status, 201, "public booking request should be stored for manual review");
+assert.equal((await bookingResponse.json()).status, "pending_approval");
 
 console.log("FL staging API checks passed: health, CORS, role gates, VIP registration, approval gate and duplicate protection.");
