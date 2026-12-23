@@ -10,7 +10,7 @@
     "cap:sync": "cap sync android",
     "android:debug": "cd android && ./gradlew assembleDebug",
     "prepare:web": "node scripts/prepare-web.mjs",
-    "test:api": "node tests/api.spec.mjs"
+    "test:api": "node scripts/test-api.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
