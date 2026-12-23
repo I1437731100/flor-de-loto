@@ -8,7 +8,8 @@
     "test": "playwright test",
     "test:sim": "node scripts/simulate.mjs",
     "cap:sync": "cap sync android",
-    "android:debug": "cd android && ./gradlew assembleDebug"
+    "android:debug": "cd android && ./gradlew assembleDebug",
+    "prepare:web": "node scripts/prepare-web.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
