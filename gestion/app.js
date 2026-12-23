@@ -255,12 +255,20 @@ return {token:value.token,user:value.user,expires_at:value.expires_at,offline:tr
 }catch{return null}
 }
 async function login(e){
-e.preventDefault();const out=$("#login-result");if(!API_BASE){out.textContent="No hay conexión segura con el servidor en este entorno.";return}
-const d=Object.fromEntries(new FormData(e.target).entries());
+e.preventDefault();const out=$("#login-result"),d=Object.fromEntries(new FormData(e.target).entries());
+if(!navigator.onLine){
+const cached=await unlockOfflineCredential(d.username,d.password);
+if(!cached){out.textContent="No existe un acceso offline para esta cuenta o la contraseña no coincide. Conéctate para iniciar sesión por primera vez.";return}
+if(role==="staff"&&Number(cached.user.access_level)!==1){out.textContent="Esta cuenta no tiene el perfil de trabajadora.";return}
+if(role==="owner"&&Number(cached.user.access_level)===1){out.textContent="Esta cuenta debe entrar por FL Equipo.";return}
+session=cached;sessionStorage.setItem("fl_gestion_session",JSON.stringify(session));out.textContent="Acceso local offline validado. Los cambios quedarán pendientes de sincronización.";location.reload();return;
+}
+if(!API_BASE){out.textContent="No hay conexión segura con el servidor en este entorno.";return}
 try{
-const r=await fetch(API_BASE+"/auth/login",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({username:d.username,password:d.password,device_label:"FL Equipo Android/PC"})});
+const r=await fetch(API_BASE+"/auth/login",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({username:d.username,password:d.password,device_label:"FL Gestión Android/PC"})});
 const data=await r.json();if(!r.ok)throw Error(data.error||"Credenciales no válidas");
 session={token:data.access_token,user:data.user,expires_at:data.expires_at};sessionStorage.setItem("fl_gestion_session",JSON.stringify(session));
+await saveOfflineCredential(d.username,d.password,session);
 if(Number(data.user?.access_level)===1){
 if(role!=="staff"){session=null;sessionStorage.removeItem("fl_gestion_session");out.textContent="Este perfil debe entrar por FL Equipo.";return}
 if(data.user.must_change_password){out.textContent="Debes cambiar tu contraseña temporal.";location.reload();return}
