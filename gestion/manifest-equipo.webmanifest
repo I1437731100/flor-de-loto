@@ -1,0 +1,25 @@
+{
+  "id": "/gestion/app-equipo.html",
+  "name": "Flor de Loto · Equipo",
+  "short_name": "FL Equipo",
+  "description": "Operaciones de trabajo del salón, disponibles sin conexión.",
+  "start_url": "./app-equipo.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0710",
+  "theme_color": "#0b0710",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./assets/fl-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity"
+  ]
+}
