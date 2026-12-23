@@ -1,0 +1,25 @@
+{
+  "id": "/gestion/",
+  "name": "Flor de Loto · Gestión",
+  "short_name": "FL Gestión",
+  "description": "Gestión sencilla del salón Flor de Loto, preparada para trabajar sin conexión.",
+  "lang": "es",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0710",
+  "theme_color": "#0b0710",
+  "icons": [
+    {
+      "src": "./assets/fl-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity"
+  ]
+}
