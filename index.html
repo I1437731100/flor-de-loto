@@ -2594,6 +2594,14 @@ fechaInput.min = today;
 
 const bookingForm = document.getElementById('booking-form');
 const reservaConfirm = document.getElementById('reserva-confirm');
+let bookingClientRequestId = '';
+const makeBookingRequestId = () => {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return 'flweb-' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+};
+bookingForm.addEventListener('input', () => { bookingClientRequestId = ''; });
+bookingForm.addEventListener('change', () => { bookingClientRequestId = ''; });
 
 // =========================================================
 // FL PUBLIC WEBSITE · REQUEST FLOW
@@ -2602,7 +2610,7 @@ const reservaConfirm = document.getElementById('reserva-confirm');
 // POST /public/booking-requests. No booking is confirmed here.
 // =========================================================
 window.FL_PUBLIC_CONFIG = window.FL_PUBLIC_CONFIG || {
-  apiBase: 'https://flor-de-loto-api.isnielbh88.workers.dev',
+  apiBase: 'https://flor-de-loto-api-staging.isnielbh88.workers.dev',
   whatsapp: '5354000923',
   instagram: 'https://instagram.com/flordeloto_estetica_holguin'
 };
@@ -2710,7 +2718,8 @@ bookingForm.addEventListener('submit', async (e) => {
     email: document.getElementById('correo').value.trim(),
     notes: document.getElementById('notas-reserva').value.trim(),
     consent: document.getElementById('consentimiento').checked,
-    source: 'web-fl-public'
+    source: 'web-fl-public',
+    client_request_id: bookingClientRequestId || (bookingClientRequestId = makeBookingRequestId())
   };
   if (data.preferred_date < localDate) { alert('Selecciona una fecha no anterior a hoy.'); return; }
   if (!/^\+?[0-9 ()-]{7,20}$/.test(data.phone)) { alert('Revisa el número de teléfono o WhatsApp.'); return; }
