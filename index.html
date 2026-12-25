@@ -2594,11 +2594,45 @@ fechaInput.min = today;
 
 const bookingForm = document.getElementById('booking-form');
 const reservaConfirm = document.getElementById('reserva-confirm');
+const BOOKING_REQUEST_STORAGE_KEY = 'fl_booking_request_v1';
 let bookingClientRequestId = '';
 const makeBookingRequestId = () => {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return 'flweb-' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+};
+const bookingRequestFingerprint = async data => {
+  if (!globalThis.crypto?.subtle || typeof TextEncoder === 'undefined') return '';
+  const canonical = [
+    data.service_id, data.preferred_date, data.preferred_time,
+    data.customer_name, data.phone, data.email, data.notes, data.consent
+  ].map(value => String(value ?? '').trim());
+  const bytes = new TextEncoder().encode(JSON.stringify(canonical));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+};
+const getBookingClientRequestId = async data => {
+  try {
+    const fingerprint = await bookingRequestFingerprint(data);
+    if (fingerprint) {
+      const saved = JSON.parse(localStorage.getItem(BOOKING_REQUEST_STORAGE_KEY) || 'null');
+      if (saved && saved.fingerprint === fingerprint &&
+          typeof saved.requestId === 'string' && /^flweb-[a-f0-9]{32}$/.test(saved.requestId)) {
+        bookingClientRequestId = saved.requestId;
+        return bookingClientRequestId;
+      }
+      const requestId = makeBookingRequestId();
+      localStorage.setItem(BOOKING_REQUEST_STORAGE_KEY, JSON.stringify({
+        version: 1, fingerprint, requestId, savedAt: Date.now()
+      }));
+      bookingClientRequestId = requestId;
+      return requestId;
+    }
+  } catch (err) {
+    console.info('No fue posible persistir la clave de reintento; se usará una clave temporal.', err);
+  }
+  bookingClientRequestId = bookingClientRequestId || makeBookingRequestId();
+  return bookingClientRequestId;
 };
 bookingForm.addEventListener('input', () => { bookingClientRequestId = ''; });
 bookingForm.addEventListener('change', () => { bookingClientRequestId = ''; });
@@ -2719,10 +2753,11 @@ bookingForm.addEventListener('submit', async (e) => {
     notes: document.getElementById('notas-reserva').value.trim(),
     consent: document.getElementById('consentimiento').checked,
     source: 'web-fl-public',
-    client_request_id: bookingClientRequestId || (bookingClientRequestId = makeBookingRequestId())
+
   };
   if (data.preferred_date < localDate) { alert('Selecciona una fecha no anterior a hoy.'); return; }
   if (!/^\+?[0-9 ()-]{7,20}$/.test(data.phone)) { alert('Revisa el número de teléfono o WhatsApp.'); return; }
+  data.client_request_id = await getBookingClientRequestId(data);
   const serviceText = document.getElementById('servicio').selectedOptions[0]?.textContent || data.service_id;
   submit.disabled = true; submit.textContent = 'Enviando solicitud…';
   let savedOnServer = false, savedWasDuplicate = false, requestId = '';
