@@ -1111,6 +1111,31 @@ body::before{
 .form-field{
   margin-bottom:1.2rem;
 }
+.privacy-notice{
+  margin:1.1rem 0 1.25rem;
+  padding:1rem 1.1rem;
+  border:1px solid var(--line-strong);
+  border-radius:14px;
+  background:var(--bg-soft);
+  color:var(--txt);
+  font-family:'Jost',sans-serif;
+}
+.privacy-notice summary{
+  color:var(--gold-light);
+  cursor:pointer;
+  font-size:.82rem;
+  font-weight:500;
+  line-height:1.5;
+}
+.privacy-notice[open] summary{margin-bottom:.7rem}
+.privacy-notice p{
+  margin:.55rem 0;
+  color:var(--muted);
+  font-size:.76rem;
+  line-height:1.65;
+}
+.privacy-notice a{color:var(--gold-light);text-decoration:underline;text-underline-offset:3px}
+.privacy-notice a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 .form-field label{
   display:block;
   font-family:'Jost',sans-serif;
@@ -2268,9 +2293,16 @@ body.fl-booking-lock{overflow:hidden!important}
           <label for="notas-reserva">Detalles adicionales (opcional)</label>
           <input type="text" id="notas-reserva" maxlength="240" placeholder="Cuéntanos si tienes alguna preferencia">
         </div>
+        <details class="privacy-notice" id="booking-privacy-notice">
+          <summary id="booking-privacy-summary">Cómo se utilizarán tus datos</summary>
+          <p>Para revisar y responder tu solicitud, Flor de Loto recibe el nombre, WhatsApp, servicio, fecha y franja horaria preferidas. El correo y los detalles adicionales son opcionales. La solicitud se transmite al servicio de gestión del salón alojado en Cloudflare y solo debe ser consultada por personal autorizado para atenderla.</p>
+          <p>Estos datos se utilizarán para gestionar la solicitud y, si se concreta el servicio, los registros necesarios de atención. No se utilizarán para enviarte publicidad. La fecha solicitada no confirma una cita.</p>
+          <p>Si eliges abrir el enlace de WhatsApp que aparece después del envío, el mensaje preparado incluirá los datos de la solicitud y será enviado a WhatsApp/Meta conforme a sus propias condiciones de privacidad. Evita escribir información médica o sensible en el campo de detalles.</p>
+          <p>Para consultar o corregir los datos de esta solicitud, contacta al salón por <a href="https://wa.me/5354000923" target="_blank" rel="noopener">WhatsApp +53 5 400 0923</a>.</p>
+        </details>
         <div class="form-field" style="display:flex;gap:.7rem;align-items:flex-start">
-          <input id="consentimiento" type="checkbox" required style="width:auto;margin-top:.25rem;accent-color:var(--gold)">
-          <label for="consentimiento" style="letter-spacing:0;text-transform:none;font-size:.78rem;line-height:1.5">Acepto que Flor de Loto utilice estos datos únicamente para gestionar y responder mi solicitud de cita.</label>
+          <input id="consentimiento" type="checkbox" required aria-describedby="booking-privacy-summary" style="width:auto;margin-top:.25rem;accent-color:var(--gold)">
+          <label for="consentimiento" style="letter-spacing:0;text-transform:none;font-size:.78rem;line-height:1.5">He leído el aviso de privacidad y autorizo a Flor de Loto a utilizar estos datos para revisar y responder mi solicitud de cita.</label>
         </div>
         <button type="submit" class="btn-submit">Enviar solicitud de cita</button>
       </form>
