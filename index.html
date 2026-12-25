@@ -2297,7 +2297,7 @@ body.fl-booking-lock{overflow:hidden!important}
           <summary id="booking-privacy-summary">Cómo se utilizarán tus datos</summary>
           <p>Para revisar y responder tu solicitud, Flor de Loto recibe el nombre, WhatsApp, servicio, fecha y franja horaria preferidas. El correo y los detalles adicionales son opcionales. La solicitud se transmite al servicio de gestión del salón alojado en Cloudflare y solo debe ser consultada por personal autorizado para atenderla.</p>
           <p>Estos datos se utilizarán para gestionar la solicitud y, si se concreta el servicio, los registros necesarios de atención. No se utilizarán para enviarte publicidad. La fecha solicitada no confirma una cita.</p>
-          <p>Para reconocer un reintento si recargas la página, este navegador conserva una clave aleatoria y una huella criptográfica derivada de los campos del formulario. Ese mecanismo no guarda el nombre, teléfono, correo ni notas en texto; la huella y la clave permanecen en este navegador hasta que se sustituyen por otra solicitud o se borran sus datos.</p>
+          <p>Para reconocer reintentos si recargas la página, este navegador conserva claves aleatorias y huellas criptográficas derivadas de los campos de las últimas solicitudes. Se mantienen hasta 20 registros recientes; los más antiguos pueden sustituirse automáticamente. Este mecanismo no guarda el nombre, teléfono, correo ni notas en texto. Las huellas y claves permanecen en este navegador hasta que se sustituyen, se eliminan automáticamente al superar el límite o se borran los datos del navegador.</p>
           <p>Si eliges abrir el enlace de WhatsApp que aparece después del envío, el mensaje preparado incluirá los datos de la solicitud y será enviado a WhatsApp/Meta conforme a sus propias condiciones de privacidad. Evita escribir información médica o sensible en el campo de detalles.</p>
           <p>Para consultar o corregir los datos de esta solicitud, contacta al salón por <a href="https://wa.me/5354000923" target="_blank" rel="noopener">WhatsApp +53 5 400 0923</a>.</p>
         </details>
@@ -2596,6 +2596,7 @@ fechaInput.min = today;
 const bookingForm = document.getElementById('booking-form');
 const reservaConfirm = document.getElementById('reserva-confirm');
 const BOOKING_REQUEST_STORAGE_KEY = 'fl_booking_request_v1';
+const BOOKING_REQUEST_MAX_STORED = 20;
 let bookingClientRequestId = '';
 const makeBookingRequestId = () => {
   const bytes = new Uint8Array(16);
@@ -2616,16 +2617,31 @@ const getBookingClientRequestId = async data => {
   try {
     const fingerprint = await bookingRequestFingerprint(data);
     if (fingerprint) {
-      const saved = JSON.parse(localStorage.getItem(BOOKING_REQUEST_STORAGE_KEY) || 'null');
+      const storageKey = BOOKING_REQUEST_STORAGE_KEY + ':' + fingerprint;
+      const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
       if (saved && saved.fingerprint === fingerprint &&
           typeof saved.requestId === 'string' && /^flweb-[a-f0-9]{32}$/.test(saved.requestId)) {
         bookingClientRequestId = saved.requestId;
         return bookingClientRequestId;
       }
       const requestId = makeBookingRequestId();
-      localStorage.setItem(BOOKING_REQUEST_STORAGE_KEY, JSON.stringify({
+      localStorage.setItem(storageKey, JSON.stringify({
         version: 1, fingerprint, requestId, savedAt: Date.now()
       }));
+      const stored = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith(BOOKING_REQUEST_STORAGE_KEY + ':')) continue;
+        try {
+          const record = JSON.parse(localStorage.getItem(key) || 'null');
+          stored.push({ key, savedAt: Number(record?.savedAt) || 0 });
+        } catch {}
+      }
+      stored.sort((a, b) => a.savedAt - b.savedAt);
+      while (stored.length > BOOKING_REQUEST_MAX_STORED) {
+        const oldest = stored.shift();
+        localStorage.removeItem(oldest.key);
+      }
       bookingClientRequestId = requestId;
       return requestId;
     }
