@@ -50,7 +50,15 @@ check(html.includes('<meta name="description"'), "meta description is present");
 check(robots.includes("Sitemap: https://flor-de-loto-d0q.pages.dev/sitemap.xml"), "robots.txt points to the production sitemap");
 check(sitemap.includes("<loc>https://flor-de-loto-d0q.pages.dev/</loc>"), "sitemap contains the production canonical URL");
 
-// Ensure the embedded management document was not accidentally removed.
-check(/const FL_ADMIN_DOC\s*=\s*"/.test(html), "embedded FL Gestión document remains present");
+// Keep the embedded management document intact while serving public assets externally.
+const adminDocStart = html.indexOf('const FL_ADMIN_DOC="');
+const publicMarkup = adminDocStart >= 0 ? html.slice(0, adminDocStart) : html;
+const heroAsset = readFileSync("assets/fl-public-hero.webp");
+const logoAsset = readFileSync("assets/fl-brand-logo.webp");
+check(adminDocStart >= 0, "embedded FL Gestión document remains present");
+check(publicMarkup.includes("assets/fl-public-hero.webp"), "public hero image uses the external WebP asset");
+check(publicMarkup.includes("assets/fl-brand-logo.webp"), "public brand logos reuse the external WebP asset");
+check(!publicMarkup.includes("data:image/webp;base64,"), "public markup no longer embeds duplicate WebP base64 images");
+check(heroAsset.length > 1000 && logoAsset.length > 1000, "both external WebP assets exist and contain binary data");
 
 console.log(`\nPublic Web FL validation passed: ${passed} checks; ${compiled} inline scripts compiled.`);
