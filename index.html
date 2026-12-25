@@ -2660,8 +2660,12 @@ bookingForm.addEventListener('change', () => { bookingClientRequestId = ''; });
 // Expected endpoints: GET /public/services, GET /public/site,
 // POST /public/booking-requests. No booking is confirmed here.
 // =========================================================
+const FL_PUBLIC_PRODUCTION_HOST = 'flor-de-loto-d0q.pages.dev';
+const FL_PUBLIC_API_BASE = window.location.hostname.toLowerCase() === FL_PUBLIC_PRODUCTION_HOST
+  ? 'https://flor-de-loto-api.isnielbh88.workers.dev'
+  : 'https://flor-de-loto-api-staging.isnielbh88.workers.dev';
 window.FL_PUBLIC_CONFIG = window.FL_PUBLIC_CONFIG || {
-  apiBase: 'https://flor-de-loto-api-staging.isnielbh88.workers.dev',
+  apiBase: FL_PUBLIC_API_BASE,
   whatsapp: '5354000923',
   instagram: 'https://instagram.com/flordeloto_estetica_holguin'
 };
