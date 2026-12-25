@@ -60,7 +60,7 @@ check(publicMarkup.includes("assets/fl-public-hero.webp"), "public hero image us
 check(publicMarkup.includes("assets/fl-brand-logo.webp"), "public brand logos reuse the external WebP asset");
 check(!publicMarkup.includes("data:image/webp;base64,"), "public markup no longer embeds duplicate WebP base64 images");
 check(heroAsset.length > 1000 && logoAsset.length > 1000, "both external WebP assets exist and contain binary data");
-const imageTags = [...html.matchAll(/<img\\b[^>]*>/gi)];
-check(imageTags.length > 0 && imageTags.every(match => /\\balt\\s*=/.test(match[0])), "all image elements provide alt attributes");
+const imageTags = [...html.matchAll(/<img\b[^>]*>/gi)];
+check(imageTags.length > 0 && imageTags.every(match => /\balt\s*=/.test(match[0])), "all image elements provide alt attributes");
 
 console.log(`\nPublic Web FL validation passed: ${passed} checks; ${compiled} inline scripts compiled.`);
