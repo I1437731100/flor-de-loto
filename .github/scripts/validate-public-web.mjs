@@ -13,14 +13,14 @@ function check(condition, message) {
 }
 
 // Compile every inline classic JavaScript block without executing browser code.
-const inlineScripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script\\s*>/gi)];
+const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
 check(inlineScripts.length > 0, "inline JavaScript blocks are present");
 let compiled = 0;
 for (let i = 0; i < inlineScripts.length; i += 1) {
   const attributes = inlineScripts[i][1];
   const body = inlineScripts[i][2];
-  if (/\\bsrc\\s*=/i.test(attributes)) continue;
-  const type = attributes.match(/\\btype\\s*=\\s*["']?([^"'\\s>]+)/i)?.[1]?.toLowerCase();
+  if (/\bsrc\s*=/i.test(attributes)) continue;
+  const type = attributes.match(/\btype\s*=\s*["']?([^"'\s>]+)/i)?.[1]?.toLowerCase();
   if (type && !["text/javascript", "application/javascript"].includes(type)) continue;
   new Script(body, { filename: `index.html:inline-script-${i + 1}` });
   compiled += 1;
@@ -51,6 +51,6 @@ check(robots.includes("Sitemap: https://flor-de-loto-d0q.pages.dev/sitemap.xml")
 check(sitemap.includes("<loc>https://flor-de-loto-d0q.pages.dev/</loc>"), "sitemap contains the production canonical URL");
 
 // Ensure the embedded management document was not accidentally removed.
-check(/const FL_ADMIN_DOC\\s*=\\s*"/.test(html), "embedded FL Gestión document remains present");
+check(/const FL_ADMIN_DOC\s*=\s*"/.test(html), "embedded FL Gestión document remains present");
 
-console.log(`\\nPublic Web FL validation passed: ${passed} checks; ${compiled} inline scripts compiled.`);
+console.log(`\nPublic Web FL validation passed: ${passed} checks; ${compiled} inline scripts compiled.`);
