@@ -2725,7 +2725,7 @@ bookingForm.addEventListener('submit', async (e) => {
   if (!/^\+?[0-9 ()-]{7,20}$/.test(data.phone)) { alert('Revisa el número de teléfono o WhatsApp.'); return; }
   const serviceText = document.getElementById('servicio').selectedOptions[0]?.textContent || data.service_id;
   submit.disabled = true; submit.textContent = 'Enviando solicitud…';
-  let savedOnServer = false, requestId = '';
+  let savedOnServer = false, savedWasDuplicate = false, requestId = '';
   try {
     if (!flCfg.apiBase) throw new Error('La API todavía no está configurada en esta página.');
     const response = await fetch(flApi('/public/booking-requests'), {
@@ -2735,6 +2735,7 @@ bookingForm.addEventListener('submit', async (e) => {
     const payload = await response.json().catch(()=>({}));
     if (!response.ok || payload.ok === false) throw new Error(payload.error || `Servidor respondió ${response.status}`);
     savedOnServer = true;
+    savedWasDuplicate = payload.duplicate === true;
     requestId = payload.request_id ?? payload.id ?? payload.booking_request_id ?? '';
   } catch (err) {
     console.warn('Solicitud no registrada en el servidor.', err);
@@ -2751,7 +2752,7 @@ bookingForm.addEventListener('submit', async (e) => {
   reservaConfirm.hidden = false;
   if(savedOnServer){
     reservaConfirm.innerHTML = `
-      <p>🌸 Solicitud registrada correctamente</p>
+      <p>${savedWasDuplicate ? '🌸 Esta solicitud ya había sido recibida' : '🌸 Solicitud registrada correctamente'}</p>
       <p style="font-family:'Jost',sans-serif;font-size:.84rem;color:var(--muted);font-style:normal;margin:.5rem 0 1rem;line-height:1.6">
         ${escapeHtml(serviceText)} · ${escapeHtml(data.preferred_date)}<br>
         ${escapeHtml(data.preferred_time)}<br>
