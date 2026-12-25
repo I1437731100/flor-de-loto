@@ -10,6 +10,7 @@ on:
       - "index.html"
       - "robots.txt"
       - "sitemap.xml"
+      - "assets/**"
       - ".github/scripts/validate-public-web.mjs"
       - ".github/workflows/fl-gestion-ci.yml"
   pull_request:
@@ -20,6 +21,7 @@ on:
       - "index.html"
       - "robots.txt"
       - "sitemap.xml"
+      - "assets/**"
       - ".github/scripts/validate-public-web.mjs"
       - ".github/workflows/fl-gestion-ci.yml"
   workflow_dispatch:
@@ -61,7 +63,7 @@ jobs:
               gestion/*|backend/*) gestion=true ;;
             esac
             case "$file" in
-              index.html|robots.txt|sitemap.xml|.github/scripts/validate-public-web.mjs|.github/workflows/fl-gestion-ci.yml) public=true ;;
+              index.html|robots.txt|sitemap.xml|assets/*|.github/scripts/validate-public-web.mjs|.github/workflows/fl-gestion-ci.yml) public=true ;;
             esac
           done <<< "$changed"
           echo "gestion=$gestion" >> "$GITHUB_OUTPUT"
