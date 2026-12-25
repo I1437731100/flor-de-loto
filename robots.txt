@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://flor-de-loto-d0q.pages.dev/sitemap.xml
