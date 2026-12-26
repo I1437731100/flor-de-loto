@@ -62,22 +62,22 @@ jobs:
           s = p.read_text()
           if "signingConfigs {" in s or "buildTypes {" not in s:
               raise SystemExit("Unexpected Gradle template; refusing unsafe automated edit.")
-          s, n = re.subn(r"(?m)^(\\s*)versionCode\\s+\\d+\\s*$", r"\\g<1>versionCode 1", s, count=1)
+          s, n = re.subn(r"(?m)^(\s*)versionCode\s+\d+\s*$", r"\g<1>versionCode 1", s, count=1)
           if n != 1:
               raise SystemExit("Could not identify exactly one default versionCode.")
-          marker = re.search(r"(?m)^(\\s*)buildTypes\\s*\\{", s)
+          marker = re.search(r"(?m)^(\s*)buildTypes\s*\{", s)
           if not marker:
               raise SystemExit("Could not locate buildTypes block.")
           indent = marker.group(1)
           signing = (
-              f"{indent}signingConfigs {{\\n"
-              f"{indent}    pdsTest {{\\n"
-              f"{indent}        storeFile file(System.getenv('PDS_TEST_KEYSTORE'))\\n"
-              f"{indent}        storePassword System.getenv('PDS_TEST_PASSWORD')\\n"
-              f"{indent}        keyAlias System.getenv('PDS_TEST_ALIAS')\\n"
-              f"{indent}        keyPassword System.getenv('PDS_TEST_PASSWORD')\\n"
-              f"{indent}    }}\\n"
-              f"{indent}}}\\n\\n"
+              f"{indent}signingConfigs {{\n"
+              f"{indent}    pdsTest {{\n"
+              f"{indent}        storeFile file(System.getenv('PDS_TEST_KEYSTORE'))\n"
+              f"{indent}        storePassword System.getenv('PDS_TEST_PASSWORD')\n"
+              f"{indent}        keyAlias System.getenv('PDS_TEST_ALIAS')\n"
+              f"{indent}        keyPassword System.getenv('PDS_TEST_PASSWORD')\n"
+              f"{indent}    }}\n"
+              f"{indent}}}\n\n"
           )
           s = s[:marker.start()] + signing + s[marker.start():]
           marker2 = re.search(r"(?m)^(\s*)buildTypes\s*\{", s)
@@ -87,6 +87,7 @@ jobs:
           if not release:
               raise SystemExit("Could not locate release build type.")
           pos = marker2.end() + release.end()
+          s = s[:pos] + "\n            signingConfig signingConfigs.pdsTest" + s[pos:]
           p.write_text(s)
           PY
 
@@ -118,7 +119,8 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           for apk in "$APK_DIR"/*.apk; do
             "$APKSIGNER" verify --verbose "$apk"
-            "$AAPT" dump badging "$apk" | grep -q "package: name='cu.flordeloto.gestion'"
+            BADGING="$("$AAPT" dump badging "$apk")"
+            [[ "$BADGING" == *"package: name='cu.flordeloto.gestion'"* ]]
           done
           CERT_A="$("$APKSIGNER" verify --print-certs "$APK_DIR/version-2-key-a.apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}')"
           CERT_B="$("$APKSIGNER" verify --print-certs "$APK_DIR/version-2-key-b.apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}')"
