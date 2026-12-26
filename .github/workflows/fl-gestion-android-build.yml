@@ -63,11 +63,11 @@ jobs:
       - name: Generate native Android project
         run: npx cap add android
 
-      - name: Generate native Android launcher icons
-        run: node scripts/generate-android-icons.mjs
-
       - name: Sync Capacitor assets and plugins
         run: npx cap sync android
+
+      - name: Generate final native Android launcher icons
+        run: node scripts/generate-android-icons.mjs
 
       - name: Build debug APK
         run: |
