@@ -1,0 +1,60 @@
+name: Publish FL Gestion diagnostic APK
+
+on:
+  push:
+    branches:
+      - release/fl-gestion-diagnostic-2026-12-26
+    paths:
+      - ".github/workflows/publish-fl-gestion-diagnostic.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the phone-tested diagnostic build
+        uses: actions/download-artifact@v4
+        with:
+          name: fl-gestion-diagnostic-debug-8a96aa9b2da024d189867fb84da713fe186aa349
+          path: release-assets
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 52005115716
+
+      - name: Prepare and verify release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_SOURCE="release-assets/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_SOURCE"
+          cp "$APK_SOURCE" release-assets/FL-Gestion-diagnostic-debug.apk
+          cd release-assets
+          sha256sum FL-Gestion-diagnostic-debug.apk > FL-Gestion-diagnostic-debug.apk.sha256
+          test -s android-build-info.txt
+          cat android-build-info.txt
+          cat FL-Gestion-diagnostic-debug.apk.sha256
+
+      - name: Publish prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: fl-gestion-diagnostic-2026-12-26
+          target_commitish: ${{ github.sha }}
+          name: FL Gestión — Diagnóstico (STAGING)
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
+          body: |
+            **Tipo:** APK de diagnóstico Debug; no es una versión Release de producción.
+            **Entorno:** STAGING.
+            **Paquete Android:** cu.flordeloto.gestion.
+            **Validación:** instalada y abierta correctamente en Samsung Galaxy M12 (Android 13), según prueba comunicada por el usuario.
+            **Firma:** clave Debug de Android; no usar para actualizar instalaciones firmadas con otra clave.
+            **Procedencia:** ejecución de GitHub Actions #52005115716; commit de la aplicación `8a96aa9b2da024d189867fb84da713fe186aa349`.
+            **Integridad:** consultar el archivo SHA-256 adjunto.
+          files: |
+            release-assets/FL-Gestion-diagnostic-debug.apk
+            release-assets/FL-Gestion-diagnostic-debug.apk.sha256
+            release-assets/android-build-info.txt
