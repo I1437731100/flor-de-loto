@@ -1,15 +1,15 @@
-name: FL Gestión web and API validation
+name: FL Gestión isolated validation
 
 on:
   push:
     branches:
       - release/fl-gestion-offline-2026-12-23
+      - fix/android-offline-bundle-safety-2026-12-26
     paths:
       - "gestion/**"
       - "backend/**"
       - ".github/workflows/fl-gestion-ci.yml"
   pull_request:
-    branches: [main]
     paths:
       - "gestion/**"
       - "backend/**"
@@ -31,7 +31,10 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm run test:bundle
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run test:sim
-      - run: npm run test:api
+      - name: Validate staging API
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run test:api

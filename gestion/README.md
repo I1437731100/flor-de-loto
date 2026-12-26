@@ -51,6 +51,19 @@ La recuperación VIP no envía correos ni SMS automáticamente. La propietaria v
 - El Worker de producción y su base de datos no se han modificado. No fusionar ni habilitar cuentas reales hasta completar las pruebas y revisar la migración de producción.
 - La vista previa de Pages usa el API de staging; no introducir datos personales reales en ella.
 
+## Advertencia de seguridad para compilaciones APK (bloqueante para producción)
+
+La persistencia actual del espacio de trabajo usa IndexedDB y **no cifra integralmente los registros locales**. El cifrado AES-GCM descrito arriba se aplica únicamente a una copia de credenciales offline; durante una sesión activa el token también se mantiene en `sessionStorage`. Por tanto, no debe interpretarse como cifrado de toda la base de datos ni como protección equivalente a SQLCipher/Android Keystore.
+
+La compilación Debug de CI es exclusivamente técnica y de validación. No introducir datos reales de clientas, caja, deudas, nómina ni inventario sensible. Antes de cualquier piloto con datos reales se debe:
+1. migrar la persistencia sensible a una solución nativa cifrada (SQLite con SQLCipher o alternativa revisada);
+2. custodiar claves mediante Android Keystore, con política de bloqueo y recuperación definida;
+3. definir expiración, revocación y limpieza de tokens, incluyendo cierre de sesión;
+4. probar exportación/restauración cifrada y pérdida del dispositivo;
+5. ejecutar una revisión de seguridad del almacenamiento, logs, backups y tráfico.
+
+El APK Debug de CI se conecta a staging por defecto. No es una versión publicable ni una autorización para operar el salón.
+
 ## Pendientes antes de producción
 
 - Ejecutar y aprobar las pruebas automatizadas de interfaz y API.

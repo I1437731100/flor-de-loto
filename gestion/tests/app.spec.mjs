@@ -69,7 +69,7 @@ test("FL Equipo registra y cierra un servicio sin conexión",async({page,context
  await page.locator('select[name="service"]').selectOption("s1");
  await page.locator('input[name="start"]').fill("09:00");
  await page.getByRole("button",{name:"Guardar inicio"}).click();
- await expect(page.getByText("En curso")).toBeVisible();
+ await expect(page.getByRole("cell",{name:"En curso",exact:true})).toBeVisible();
  await expect(page.locator('select[name="workOrder"] option')).toHaveCount(2);
  await page.locator('select[name="workOrder"]').selectOption({index:1});
  await page.locator('select[name="item"]').selectOption("i1");
