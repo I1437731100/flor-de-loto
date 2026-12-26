@@ -166,9 +166,9 @@ test("la inicialización muestra conflicto si otra sesión creó antes la propie
  await expect(page.locator("#master-temporary-password")).toHaveCount(0);
 });
 
-test("el pie integra la referencia de Portela Digital Solutions y enlaza la página pública del proyecto",async({page})=>{
+test("el pie integra la referencia y enlaza Portela Digital Solutions",async({page})=>{
  await page.addInitScript(()=>{window.FL_API_BASE="https://api.test"});
  await page.goto("/gestion/");
  await expect(page.locator("footer.footer")).toContainText("Portela Digital Solutions");
- await expect(page.locator("footer.footer .footer-credit a")).toHaveAttribute("href","https://flor-de-loto-d0q.pages.dev/");
+ await expect(page.locator("footer.footer .footer-credit a")).toHaveAttribute("href","https://portela-digital-solutions.isnielbh88.workers.dev/");
 });
