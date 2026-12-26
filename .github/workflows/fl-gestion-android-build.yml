@@ -1,4 +1,4 @@
-name: FL Gestión Android Debug APK
+name: FL Gestión Android APK
 
 on:
   push:
@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-debug-apk:
+  build-android-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -53,10 +53,13 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Generate and install locked npm dependency tree
+      - name: Install npm dependencies
         run: |
-          npm install --package-lock-only --no-audit --no-fund
-          npm ci --no-audit --no-fund
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
 
       - name: Verify offline web bundle
         run: npm run test:bundle
@@ -67,13 +70,8 @@ jobs:
       - name: Sync Capacitor assets and plugins
         run: npx cap sync android
 
-      - name: Build debug APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
-
-      - name: Sign APK with persistent release key (when configured)
+      - name: Build and sign Android APK
+        id: build
         env:
           FL_ANDROID_KEYSTORE_BASE64: ${{ secrets.FL_ANDROID_KEYSTORE_BASE64 }}
           FL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FL_ANDROID_KEYSTORE_PASSWORD }}
@@ -81,30 +79,40 @@ jobs:
           FL_ANDROID_KEY_PASSWORD: ${{ secrets.FL_ANDROID_KEY_PASSWORD }}
         run: |
           set +x
+          cd android
+          chmod +x gradlew
           if [ -n "$FL_ANDROID_KEYSTORE_BASE64" ] && [ -n "$FL_ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$FL_ANDROID_KEY_ALIAS" ] && [ -n "$FL_ANDROID_KEY_PASSWORD" ]; then
             KEYSTORE_PATH="$RUNNER_TEMP/fl-gestion-release.jks"
             printf '%s' "$FL_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
             test -s "$KEYSTORE_PATH"
-            APK="android/app/build/outputs/apk/debug/app-debug.apk"
-            SIGNED_APK="$RUNNER_TEMP/fl-gestion-signed.apk"
+            ./gradlew --no-daemon assembleRelease
+            UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+            test -s "$UNSIGNED_APK"
+            ALIGNED_APK="$RUNNER_TEMP/fl-gestion-release-aligned.apk"
+            SIGNED_APK="$RUNNER_TEMP/fl-gestion-release-signed.apk"
+            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
               --ks "$KEYSTORE_PATH" \
               --ks-key-alias "$FL_ANDROID_KEY_ALIAS" \
               --ks-pass env:FL_ANDROID_KEYSTORE_PASSWORD \
               --key-pass env:FL_ANDROID_KEY_PASSWORD \
-              --out "$SIGNED_APK" "$APK"
-            mv "$SIGNED_APK" "$APK"
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
-            rm -f "$KEYSTORE_PATH"
-            echo "APK signed with persistent release key."
+              --out "$SIGNED_APK" "$ALIGNED_APK"
+            mkdir -p app/build/outputs/apk/release
+            cp "$SIGNED_APK" app/build/outputs/apk/release/app-release.apk
+            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 app/build/outputs/apk/release/app-release.apk
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+            rm -f "$KEYSTORE_PATH" "$ALIGNED_APK" "$SIGNED_APK"
+            echo "apk_path=gestion/android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "apk_kind=release" >> "$GITHUB_OUTPUT"
+            echo "Built and signed Release APK with persistent key."
           else
-            echo "Persistent signing secrets are not all configured; keeping diagnostic Debug signature."
+            ./gradlew --no-daemon assembleDebug
+            test -s app/build/outputs/apk/debug/app-debug.apk
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
+            echo "apk_path=gestion/android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "apk_kind=diagnostic-debug" >> "$GITHUB_OUTPUT"
+            echo "Persistent signing secrets are not all configured; produced diagnostic Debug APK only."
           fi
-
-      - name: Verify final APK signature
-        if: success()
-        run: |
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Record build provenance
         if: always()
@@ -113,15 +121,16 @@ jobs:
           printf "branch=%s\n" "$GITHUB_REF_NAME" >> android-build-info.txt
           printf "workflow_run=%s\n" "$GITHUB_RUN_ID" >> android-build-info.txt
           printf "api_default=staging\n" >> android-build-info.txt
+          printf "apk_kind=%s\n" "${{ steps.build.outputs.apk_kind }}" >> android-build-info.txt
 
-      - name: Upload debug APK and dependency lock
+      - name: Upload APK and build provenance
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fl-gestion-debug-${{ github.sha }}
+          name: fl-gestion-${{ steps.build.outputs.apk_kind }}-${{ github.sha }}
           path: |
-            gestion/android/app/build/outputs/apk/debug/app-debug.apk
+            ${{ steps.build.outputs.apk_path }}
             gestion/package-lock.json
             gestion/android-build-info.txt
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
