@@ -1,6 +1,11 @@
 name: PDS Android signature compatibility (isolated)
 
 on:
+  push:
+    branches:
+      - factory/pds-apk-pipeline-pr-2026-12-26
+    paths:
+      - ".github/workflows/pds-android-signature-compatibility.yml"
   workflow_dispatch:
 
 permissions:
