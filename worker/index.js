@@ -452,9 +452,7 @@ async function handle(req, env) {
     const actor = await requireSession(req, env);
     if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
-    const rows = Number(actor.access_level) === 0
-      ? await env.DB.prepare("SELECT id, username, email, access_level, active, must_change_password FROM users WHERE access_level IN (1,2,3) ORDER BY access_level DESC, username COLLATE NOCASE").all()
-      : await env.DB.prepare("SELECT id, username, email, access_level, active, must_change_password FROM users WHERE access_level IN (1,2) ORDER BY access_level DESC, username COLLATE NOCASE").all();
+    const rows = await env.DB.prepare("SELECT id, username, email, access_level, active, must_change_password FROM users WHERE access_level IN (1,2) ORDER BY access_level DESC, username COLLATE NOCASE").all();
     return reply(req, env, { users: (rows.results || []).map(publicUser) });
   }
 
@@ -472,7 +470,7 @@ async function handle(req, env) {
     if (!validEmail(email)) return reply(req, env, { error: "El correo electrónico no es válido." }, 400);
     if (!canCreateLevel(actor, level)) return reply(req, env, { error: "No puedes crear ese nivel de acceso." }, 403);
     if (Number(actor.access_level) === 0) {
-      const existingOwner = await env.DB.prepare("SELECT id FROM users WHERE access_level = 3 AND active = 1 LIMIT 1").first();
+      const existingOwner = await env.DB.prepare("SELECT id FROM users WHERE access_level = 3 LIMIT 1").first();
       if (existingOwner) return reply(req, env, { error: "El acceso técnico solo puede provisionar la primera cuenta de propietaria. La administración posterior corresponde al nivel 3." }, 403);
     }
     if (await usernameOrEmailExists(env, username, email))
