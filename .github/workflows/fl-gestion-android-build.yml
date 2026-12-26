@@ -96,6 +96,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
       - name: Install and launch on Android 13 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -103,7 +110,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 1200
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: false
           disable-animations: true
           script: |
             adb install -r gestion/android/app/build/outputs/apk/debug/app-debug.apk
