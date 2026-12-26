@@ -3,7 +3,7 @@ import path from "node:path";
 import sharp from "sharp";
 
 const root = path.resolve("android/app/src/main/res");
-const source = path.resolve("assets/fl-logo-oficial-android.jpg");
+const source = path.resolve("assets/fl-logo-oficial-android.webp");
 const background = "#000000";
 const legacy = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
 const adaptive = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 };
