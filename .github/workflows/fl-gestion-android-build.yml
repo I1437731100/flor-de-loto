@@ -117,11 +117,13 @@ jobs:
       - name: Record build provenance
         if: always()
         run: |
-          printf "commit=%s\n" "$GITHUB_SHA" > android-build-info.txt
-          printf "branch=%s\n" "$GITHUB_REF_NAME" >> android-build-info.txt
-          printf "workflow_run=%s\n" "$GITHUB_RUN_ID" >> android-build-info.txt
-          printf "api_default=staging\n" >> android-build-info.txt
-          printf "apk_kind=%s\n" "${{ steps.build.outputs.apk_kind }}" >> android-build-info.txt
+          {
+            printf "commit=%s\n" "$GITHUB_SHA"
+            printf "branch=%s\n" "$GITHUB_REF_NAME"
+            printf "workflow_run=%s\n" "$GITHUB_RUN_ID"
+            printf "api_default=staging\n"
+            printf "apk_kind=%s\n" "${{ steps.build.outputs.apk_kind }}"
+          } > android-build-info.txt
 
       - name: Upload APK and build provenance
         if: steps.build.outcome == 'success'
