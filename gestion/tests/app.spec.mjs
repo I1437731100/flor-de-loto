@@ -110,7 +110,7 @@ test("el acceso maestro es discreto y la clave nunca queda guardada",async({page
  let verifyCalls=0,createBody=null;
  await page.route("https://api.test/**",async route=>{
   const req=route.request(),url=new URL(req.url());
-  if(url.pathname==="/owner/verify"){verifyCalls++;const body=req.postDataJSON();if(body.master_key!=="clave-qa-segura")return route.fulfill({status:401,contentType:"application/json",body:JSON.stringify({error:"Clave maestra incorrecta."})});return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({access_token:"master-session-qa",expires_at:"2099-01-01 00:00:00",user:{id:1,username:"owner-master",role:"master"}})})}
+  if(url.pathname==="/owner/verify"){verifyCalls++;const body=req.postDataJSON();if(body.master_key!=="clave-qa-segura")return route.fulfill({status:401,contentType:"application/json",body:JSON.stringify({error_code:"MASTER_KEY_INVALID",error:"La clave maestra no coincide con la configurada en este entorno."})});return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({access_token:"master-session-qa",expires_at:"2099-01-01 00:00:00",user:{id:1,username:"owner-master",role:"master"}})})}
   if(url.pathname==="/owner/me")return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({user:{id:1,username:"owner-master",role:"master"},expires_at:"2099-01-01 00:00:00"})});
   if(url.pathname==="/users"&&req.method()==="GET")return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({users:[]})});
   if(url.pathname==="/users"&&req.method()==="POST"){createBody=req.postDataJSON();return route.fulfill({status:201,contentType:"application/json",body:JSON.stringify({ok:true,user:{username:createBody.username,access_level:3},temporary_password:"temporal-qa-987654",message:"Contraseña de un solo uso."})})}
@@ -123,7 +123,7 @@ test("el acceso maestro es discreto y la clave nunca queda guardada",async({page
  await expect(page.locator("#master-key-dialog")).not.toBeVisible();
  await trigger.click();await expect(page.getByRole("heading",{name:"Inicialización protegida"})).toBeVisible();
  await page.locator("#master-key-input").fill("clave-incorrecta");await page.getByRole("button",{name:"Verificar clave"}).click();
- await expect(page.locator("#master-login-result")).toContainText("Clave maestra incorrecta");
+ await expect(page.locator("#master-login-result")).toContainText("PRUEBAS (STAGING)");
  await expect(page.locator("#master-key-input")).toHaveValue("");
  await page.locator("#master-key-input").fill("clave-qa-segura");await page.getByRole("button",{name:"Verificar clave"}).click();
  await expect(page.getByRole("heading",{name:"Inicialización protegida"})).toBeVisible();
@@ -164,4 +164,11 @@ test("la inicialización muestra conflicto si otra sesión creó antes la propie
  await page.getByRole("button",{name:"Crear cuenta de propietaria"}).click();
  await expect(page.locator("#master-owner-result")).toContainText("Ya existe una cuenta de propietaria");
  await expect(page.locator("#master-temporary-password")).toHaveCount(0);
+});
+
+test("el pie integra la referencia de Portela Digital Solutions y enlaza la página pública del proyecto",async({page})=>{
+ await page.addInitScript(()=>{window.FL_API_BASE="https://api.test"});
+ await page.goto("/gestion/");
+ await expect(page.locator("footer.footer")).toContainText("Portela Digital Solutions");
+ await expect(page.locator("footer.footer-credit a")).toHaveAttribute("href","https://flor-de-loto-d0q.pages.dev/");
 });
