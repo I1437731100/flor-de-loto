@@ -130,10 +130,11 @@ jobs:
           printf 'Different temporary signer certificates confirmed.\\n' > "$APK_DIR/signature-test-input.txt"
 
       - name: Install, update with same signer, and reject different signer
+        timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
-          target: google_apis
+          api-level: 34
+          target: default
           arch: x86_64
           profile: pixel_2
           disable-linux-hw-accel: false
