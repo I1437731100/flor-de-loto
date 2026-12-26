@@ -1,0 +1,186 @@
+name: PDS Android APK Factory (controlled pilot)
+
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: Android product to build
+        required: true
+        type: choice
+        options:
+          - fl-gestion
+      build_mode:
+        description: Build channel (Release fails closed if signing secrets are absent)
+        required: true
+        type: choice
+        options:
+          - diagnostic-debug
+          - release
+      confirm_release:
+        description: Required acknowledgement for Release builds
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pds-apk-factory-${{ inputs.product }}-${{ inputs.build_mode }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ inputs.product }} / ${{ inputs.build_mode }}
+    if: github.ref == 'refs/heads/factory/android-apk-safe-pipeline-2026-12-26'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: gestion
+    steps:
+      - name: Checkout pinned source
+        uses: actions/checkout@v4
+
+      - name: Validate requested product, mode and ref
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ inputs.product }}" = "fl-gestion"
+          case "${{ inputs.build_mode }}" in diagnostic-debug|release) ;; *) echo "Unsupported build mode"; exit 1 ;; esac
+          test "$GITHUB_REF_NAME" = "factory/android-apk-safe-pipeline-2026-12-26"
+          if [ "${{ inputs.build_mode }}" = "release" ] && [ "${{ inputs.confirm_release }}" != "true" ]; then
+            echo "Release requires confirm_release=true."
+            exit 1
+          fi
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install dependencies and validate offline bundle
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          npm run test:bundle
+
+      - name: Generate native project and sync assets
+        run: |
+          set -euo pipefail
+          npx cap add android
+          npx cap sync android
+
+      - name: Fail-closed signing preflight
+        if: inputs.build_mode == 'release'
+        env:
+          KS_B64: ${{ secrets.FL_ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.FL_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FL_ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.FL_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KS_B64" || { echo "Missing FL_ANDROID_KEYSTORE_BASE64"; exit 1; }
+          test -n "$KS_PASS" || { echo "Missing FL_ANDROID_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing FL_ANDROID_KEY_ALIAS"; exit 1; }
+          test -n "$KEY_PASS" || { echo "Missing FL_ANDROID_KEY_PASSWORD"; exit 1; }
+
+      - name: Build diagnostic Debug APK
+        if: inputs.build_mode == 'diagnostic-debug'
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Build, sign and verify Release APK
+        if: inputs.build_mode == 'release'
+        env:
+          FL_ANDROID_KEYSTORE_BASE64: ${{ secrets.FL_ANDROID_KEYSTORE_BASE64 }}
+          FL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FL_ANDROID_KEYSTORE_PASSWORD }}
+          FL_ANDROID_KEY_ALIAS: ${{ secrets.FL_ANDROID_KEY_ALIAS }}
+          FL_ANDROID_KEY_PASSWORD: ${{ secrets.FL_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$UNSIGNED"
+          KS="$RUNNER_TEMP/fl-gestion-release.jks"
+          ALIGNED="$RUNNER_TEMP/fl-gestion-aligned.apk"
+          SIGNED="app/build/outputs/apk/release/FL-Gestion-release.apk"
+          printf '%s' "$FL_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KS"
+          test -s "$KS"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 "$UNSIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$KS" --ks-key-alias "$FL_ANDROID_KEY_ALIAS" \
+            --ks-pass env:FL_ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:FL_ANDROID_KEY_PASSWORD \
+            --out "$SIGNED" "$ALIGNED"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$SIGNED"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$SIGNED"
+          CERT="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$SIGNED" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}')"
+          EXPECTED="5821ea19393eb59c3d7b94d86fb44ff035685e23f7755a1b22f3efcceceb9062"
+          test -n "$CERT"
+          if [ "$CERT" != "$EXPECTED" ]; then
+            echo "Signing certificate mismatch; refusing artifact."
+            exit 1
+          fi
+          rm -f "$KS" "$ALIGNED"
+
+      - name: Select and validate APK
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.build_mode }}" = "release" ]; then
+            APK="android/app/build/outputs/apk/release/FL-Gestion-release.apk"
+          else
+            APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")"
+          echo "$BADGING" | grep -q "package: name='cu.flordeloto.gestion'"
+          mkdir -p ../factory-output
+          cp "$APK" ../factory-output/FL-Gestion-${{ inputs.build_mode }}.apk
+          echo "apk= factory-output/FL-Gestion-${{ inputs.build_mode }}.apk" >> "$GITHUB_OUTPUT"
+          echo "$BADGING" | head -n 1 > ../factory-output/package-badging.txt
+
+      - name: Generate provenance and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="../factory-output/FL-Gestion-${{ inputs.build_mode }}.apk"
+          HASH="$(sha256sum "$APK" | awk '{print $1}')"
+          CERT="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}')"
+          node -e 'const fs=require("fs"); const p={schema:"pds.android-apk-provenance.v1",product:process.env.PRODUCT,packageId:"cu.flordeloto.gestion",buildMode:process.env.MODE,environment:process.env.MODE==="release"?"production-candidate":"staging",commit:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,node:process.version,java:process.env.JAVA_VERSION||"21",certificateSha256:process.env.CERT||null,apkSha256:process.env.HASH}; fs.writeFileSync("../factory-output/provenance.json",JSON.stringify(p,null,2)+"\n");' 
+        env:
+          PRODUCT: ${{ inputs.product }}
+          MODE: ${{ inputs.build_mode }}
+          CERT: ${{ steps.artifact.outputs.cert }}
+          HASH: ${{ steps.artifact.outputs.hash }}
+
+      - name: Upload immutable build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PDS-${{ inputs.product }}-${{ inputs.build_mode }}-${{ github.sha }}
+          path: factory-output/
+          if-no-files-found: error
+          retention-days: 30
