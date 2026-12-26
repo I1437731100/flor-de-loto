@@ -1,0 +1,93 @@
+name: FL Gestión Android Debug APK
+
+on:
+  push:
+    branches:
+      - fix/android-offline-bundle-safety-2026-12-26
+    paths:
+      - "gestion/**"
+      - ".github/workflows/fl-gestion-android-build.yml"
+  pull_request:
+    paths:
+      - "gestion/**"
+      - ".github/workflows/fl-gestion-android-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fl-gestion-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: gestion
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gestion/package.json
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Generate and install locked npm dependency tree
+        run: |
+          npm install --package-lock-only --no-audit --no-fund
+          npm ci --no-audit --no-fund
+
+      - name: Verify offline web bundle
+        run: npm run test:bundle
+
+      - name: Generate native Android project
+        run: npx cap add android
+
+      - name: Sync Capacitor assets and plugins
+        run: npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Record build provenance
+        if: always()
+        run: |
+          printf "commit=%s\n" "$GITHUB_SHA" > android-build-info.txt
+          printf "branch=%s\n" "$GITHUB_REF_NAME" >> android-build-info.txt
+          printf "workflow_run=%s\n" "$GITHUB_RUN_ID" >> android-build-info.txt
+          printf "api_default=staging\n" >> android-build-info.txt
+
+      - name: Upload debug APK and dependency lock
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fl-gestion-debug-${{ github.sha }}
+          path: |
+            gestion/android/app/build/outputs/apk/debug/app-debug.apk
+            gestion/package-lock.json
+            gestion/android-build-info.txt
+          if-no-files-found: error
+          retention-days: 14
