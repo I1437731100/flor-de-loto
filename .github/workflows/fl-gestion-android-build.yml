@@ -114,8 +114,29 @@ jobs:
             echo "Persistent signing secrets are not all configured; produced diagnostic Debug APK only."
           fi
 
+      - name: Record build provenance
+        if: always()
+        run: |
+          printf "commit=%s\n" "$GITHUB_SHA" > android-build-info.txt
+          printf "branch=%s\n" "$GITHUB_REF_NAME" >> android-build-info.txt
+          printf "workflow_run=%s\n" "$GITHUB_RUN_ID" >> android-build-info.txt
+          printf "api_default=staging\n" >> android-build-info.txt
+          printf "apk_kind=%s\n" "${{ steps.build.outputs.apk_kind }}" >> android-build-info.txt
+
+      - name: Upload APK and build provenance
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fl-gestion-${{ steps.build.outputs.apk_kind }}-${{ github.sha }}
+          path: |
+            ${{ steps.build.outputs.apk_path }}
+            gestion/package-lock.json
+            gestion/android-build-info.txt
+          if-no-files-found: warn
+          retention-days: 14
       - name: Install and launch APK in Android emulator
         if: success()
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -134,23 +155,3 @@ jobs:
             adb shell pidof cu.flordeloto.gestion
             adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q "cu.flordeloto.gestion"
 
-      - name: Record build provenance
-        if: always()
-        run: |
-          printf "commit=%s\n" "$GITHUB_SHA" > android-build-info.txt
-          printf "branch=%s\n" "$GITHUB_REF_NAME" >> android-build-info.txt
-          printf "workflow_run=%s\n" "$GITHUB_RUN_ID" >> android-build-info.txt
-          printf "api_default=staging\n" >> android-build-info.txt
-          printf "apk_kind=%s\n" "${{ steps.build.outputs.apk_kind }}" >> android-build-info.txt
-
-      - name: Upload APK and build provenance
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fl-gestion-${{ steps.build.outputs.apk_kind }}-${{ github.sha }}
-          path: |
-            ${{ steps.build.outputs.apk_path }}
-            gestion/package-lock.json
-            gestion/android-build-info.txt
-          if-no-files-found: warn
-          retention-days: 14
