@@ -36,7 +36,7 @@ No introducir valores secretos en GitHub Actions logs, artefactos, issues, docum
 ## Limitaciones pendientes antes de estandarizar
 - El piloto todavía no incluye FL Clientas.
 - El workflow de fábrica de este piloto genera y verifica el artefacto, pero todavía no ejecuta emulador. El workflow histórico `build-android-apk` sí contiene una etapa de instalación/arranque en emulador; en la revisión del 26-12-2026 esa etapa quedó en curso y no se pudo recuperar su log por un error `BlobNotFound` del servicio de logs. Esto no demuestra un fallo de la APK ni una prueba aprobada. La validación física en el Samsung Galaxy M12 sigue siendo obligatoria.
-- Falta una prueba automatizada aislada de compatibilidad de firma: actualización con la misma firma y rechazo de una firma diferente. Debe ejecutarse en emulador y confirmar que la instalación original permanece intacta tras el rechazo.
+- La prueba automatizada aislada ya está implementada en `.github/workflows/pds-android-signature-compatibility.yml`: genera tres APK temporales del mismo `applicationId`, usa dos claves efímeras y verifica la actualización con la misma firma y el rechazo de una firma distinta. La compilación de los tres fixtures ya pasó en una ejecución; la fase de emulador aún no tiene resultado aprobado. Debe confirmar que la instalación original permanece intacta tras el rechazo.
 - No publicar GitHub Release automáticamente: primero se inspecciona el artefacto y se completa la prueba física.
 - Las acciones de terceros están referenciadas por tag mayor; antes de convertirlo en estándar de cadena de suministro deben fijarse a SHA completo y revisarse.
 - La clave histórica no se recuperó. La huella nueva inicia una línea de firma diferente; no se debe prometer actualización in-place de APK firmadas con certificados anteriores.
@@ -50,6 +50,14 @@ No introducir valores secretos en GitHub Actions logs, artefactos, issues, docum
 - [ ] Release probada solo cuando los secretos estén configurados y el certificado coincida.
 - [ ] Prueba automatizada: actualización con misma firma y rechazo de firma distinta.
 - [ ] Evidencia de actualización compatible antes de declarar canal estable.
+
+## Prueba aislada de compatibilidad de firma
+- Workflow: `.github/workflows/pds-android-signature-compatibility.yml`.
+- Solo opera en la rama aislada de esta PR.
+- Genera claves temporales A/B en el runner; no usa ni imprime secretos de Release y elimina los keystores al terminar la etapa de compilación.
+- Construye versión 1 y versión 2 con A, y versión 2 con B; comprueba package ID y certificados distintos.
+- En emulador Android API 34 debe aceptar la actualización A→A, rechazar B y demostrar que la aplicación instalada continúa iniciándose.
+- La prueba no reemplaza la instalación física en el Samsung Galaxy M12 ni autoriza publicar o fusionar.
 
 ## Uso
 El workflow se invoca manualmente desde la rama del piloto. Seleccionar `fl-gestion` y `diagnostic-debug` para la primera ejecución. No seleccionar Release mientras los secretos no estén configurados. La publicación de una APK a usuarios finales requiere revisión posterior y aprobación separada.
