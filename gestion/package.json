@@ -10,6 +10,7 @@
     "cap:sync": "cap sync android",
     "android:debug": "cd android && ./gradlew assembleDebug",
     "prepare:web": "node scripts/prepare-web.mjs",
+    "test:bundle": "npm run prepare:web && node scripts/test-bundle.mjs",
     "test:api": "node scripts/test-api.mjs"
   },
   "dependencies": {
