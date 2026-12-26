@@ -4,7 +4,7 @@
 Implementar una fábrica de APK con decisiones explícitas, firma verificable y procedencia auditable. Este piloto solo admite **FL Gestión**; FL Clientas tendrá su propia identidad, package ID, secretos y validaciones antes de incorporarse.
 
 ## Rama y alcance
-- Rama: `factory/android-apk-safe-pipeline-2026-12-26`
+- Rama: `factory/pds-apk-pipeline-pr-2026-12-26`
 - Base: `fix/fl-gestion-persistent-signing-2026-12-26`
 - No modifica `main`, web pública, Worker, D1 ni producción.
 - El pipeline nuevo es independiente del workflow histórico, que se conserva para comparación.
@@ -35,8 +35,8 @@ No introducir valores secretos en GitHub Actions logs, artefactos, issues, docum
 
 ## Limitaciones pendientes antes de estandarizar
 - El piloto todavía no incluye FL Clientas.
-- No se ejecuta emulador en este primer workflow; la infraestructura de emulación falló en pruebas anteriores. La validación física sigue siendo obligatoria.
-- Falta probar actualización con misma firma y rechazo de firma diferente.
+- El workflow de fábrica de este piloto genera y verifica el artefacto, pero todavía no ejecuta emulador. El workflow histórico `build-android-apk` sí contiene una etapa de instalación/arranque en emulador; en la revisión del 26-12-2026 esa etapa quedó en curso y no se pudo recuperar su log por un error `BlobNotFound` del servicio de logs. Esto no demuestra un fallo de la APK ni una prueba aprobada. La validación física en el Samsung Galaxy M12 sigue siendo obligatoria.
+- Falta una prueba automatizada aislada de compatibilidad de firma: actualización con la misma firma y rechazo de una firma diferente. Debe ejecutarse en emulador y confirmar que la instalación original permanece intacta tras el rechazo.
 - No publicar GitHub Release automáticamente: primero se inspecciona el artefacto y se completa la prueba física.
 - Las acciones de terceros están referenciadas por tag mayor; antes de convertirlo en estándar de cadena de suministro deben fijarse a SHA completo y revisarse.
 - La clave histórica no se recuperó. La huella nueva inicia una línea de firma diferente; no se debe prometer actualización in-place de APK firmadas con certificados anteriores.
@@ -48,6 +48,7 @@ No introducir valores secretos en GitHub Actions logs, artefactos, issues, docum
 - [ ] Descarga del artefacto y cotejo SHA-256.
 - [ ] Instalación/arranque físico en dispositivo objetivo.
 - [ ] Release probada solo cuando los secretos estén configurados y el certificado coincida.
+- [ ] Prueba automatizada: actualización con misma firma y rechazo de firma distinta.
 - [ ] Evidencia de actualización compatible antes de declarar canal estable.
 
 ## Uso
