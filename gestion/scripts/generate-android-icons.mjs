@@ -9,15 +9,16 @@ const legacy = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
 const adaptive = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 };
 
 await fs.access(source);
-const makeIcon = async (size) => sharp(source)
+const makeIcon = (size) => sharp(source)
   .resize(size, size, { fit: "contain", background })
   .flatten({ background })
   .png()
   .toBuffer();
 
-await fs.mkdir(path.join(root, "drawable"), { recursive: true });
-await fs.writeFile(path.join(root, "drawable", "ic_launcher_background.xml"),
-  `<resources><color name="ic_launcher_background">${background}</color></resources>\n`);
+const valuesDir = path.join(root, "values");
+await fs.mkdir(valuesDir, { recursive: true });
+await fs.writeFile(path.join(valuesDir, "fl_icon_colors.xml"),
+  `<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">${background}</color></resources>\n`);
 
 for (const [density, size] of Object.entries(legacy)) {
   const dir = path.join(root, `mipmap-${density}`);
@@ -30,13 +31,12 @@ for (const [density, size] of Object.entries(legacy)) {
 for (const [density, size] of Object.entries(adaptive)) {
   const dir = path.join(root, `mipmap-${density}`);
   await fs.mkdir(dir, { recursive: true });
-  const foreground = await makeIcon(size);
-  await fs.writeFile(path.join(dir, "ic_launcher_foreground.png"), foreground);
+  await fs.writeFile(path.join(dir, "ic_launcher_foreground.png"), await makeIcon(size));
 }
 
 const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background"/>
+    <background android:drawable="@color/ic_launcher_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
 </adaptive-icon>
 `;
@@ -44,4 +44,4 @@ const adaptiveDir = path.join(root, "mipmap-anydpi-v26");
 await fs.mkdir(adaptiveDir, { recursive: true });
 await fs.writeFile(path.join(adaptiveDir, "ic_launcher.xml"), adaptiveXml);
 await fs.writeFile(path.join(adaptiveDir, "ic_launcher_round.xml"), adaptiveXml);
-console.log("Official Flor de Loto logo applied to Android launcher icons (legacy + adaptive).");
+console.log("Official Flor de Loto logo applied to Android launcher icons.");
