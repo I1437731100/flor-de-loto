@@ -107,7 +107,7 @@ jobs:
           keytool -genkeypair -noprompt -keystore "$KEY_A" -storepass "$TEST_PASSWORD" -keypass "$TEST_PASSWORD" -alias "$TEST_ALIAS" -dname "CN=PDS Isolated Test A" -keyalg RSA -keysize 2048 -validity 2
           keytool -genkeypair -noprompt -keystore "$KEY_B" -storepass "$TEST_PASSWORD" -keypass "$TEST_PASSWORD" -alias "$TEST_ALIAS" -dname "CN=PDS Isolated Test B" -keyalg RSA -keysize 2048 -validity 2
           export PDS_TEST_PASSWORD="$TEST_PASSWORD" PDS_TEST_ALIAS="$TEST_ALIAS"
-          sed -i -E '0,/versionCode 1/s//versionCode 1/' android/app/build.gradle
+          chmod +x android/gradlew
           PDS_TEST_KEYSTORE="$KEY_A" ./android/gradlew --no-daemon -p android assembleRelease
           cp android/app/build/outputs/apk/release/app-release.apk "$APK_DIR/version-1-key-a.apk"
           sed -i -E '0,/versionCode 1/s//versionCode 2/' android/app/build.gradle
