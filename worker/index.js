@@ -529,7 +529,7 @@ async function handle(req, env) {
   const resetMatch = path.match(/^\/users\/(\d+)\/reset-password$/);
   if (resetMatch && req.method === "POST") {
     const actor = await requireSession(req, env);
-    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+    if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
     const targetId = Number(resetMatch[1]), target = await getUserById(env, targetId);
     if (!target || !canManageTarget(actor, target.access_level))
@@ -548,7 +548,7 @@ async function handle(req, env) {
   const deactivateMatch = path.match(/^\/users\/(\d+)\/deactivate$/);
   if (deactivateMatch && req.method === "POST") {
     const actor = await requireSession(req, env);
-    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+    if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
     const targetId = Number(deactivateMatch[1]), target = await getUserById(env, targetId);
     if (!target || !canManageTarget(actor, target.access_level))
@@ -562,7 +562,7 @@ async function handle(req, env) {
   const activateMatch = path.match(/^\/users\/(\d+)\/activate$/);
   if (activateMatch && req.method === "POST") {
     const actor = await requireSession(req, env);
-    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+    if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
     const targetId = Number(activateMatch[1]), target = await getUserById(env, targetId);
     if (!target || !canManageTarget(actor, target.access_level))
