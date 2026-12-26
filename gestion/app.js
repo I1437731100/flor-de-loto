@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const IS_NATIVE=!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==="function"&&window.Capacitor.isNativePlatform());
-const API_BASE=IS_NATIVE?"https://flor-de-loto-api.isnielbh88.workers.dev":location.origin==="https://flor-de-loto-d0q.pages.dev"?"https://flor-de-loto-api.isnielbh88.workers.dev":location.origin==="https://release-fl-gestion-offline-2.flor-de-loto-d0q.pages.dev"?"https://flor-de-loto-api-staging.isnielbh88.workers.dev":"";
+const API_BASE=window.FL_API_BASE||(IS_NATIVE?"https://flor-de-loto-api-staging.isnielbh88.workers.dev":location.origin==="https://flor-de-loto-d0q.pages.dev"?"https://flor-de-loto-api.isnielbh88.workers.dev":location.origin==="https://release-fl-gestion-offline-2.flor-de-loto-d0q.pages.dev"?"https://flor-de-loto-api-staging.isnielbh88.workers.dev":"");
 const DB_NAME="flor-de-loto-gestion-v1", DB_VERSION=1, STORE="workspace";
 const EMPTY=()=>({schema:1,clients:[],appointments:[],transactions:[],services:[
 {id:"srv-pestanas",name:"Extensiones de pestañas",category:"Pestañas",price:0,currency:"CUP",minutes:90,active:true},
@@ -225,10 +225,10 @@ if(!API_BASE||!navigator.onLine){alert("Sin conexión: las operaciones siguen gu
 if(!session?.token){alert("Inicia sesión con tu cuenta de trabajadora.");return}
 const ops=state.pendingStaffOperations||[];if(!ops.length){alert("No hay operaciones pendientes de sincronizar.");return}
 try{
-const batchId=id(),r=await fetch(API_BASE+"/staff/operations/sync",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer "+session.token},body:JSON.stringify({batch_id:batchId,revision:Number(state.staffRevision||0),operations:ops})});
+const batchId=state.pendingStaffBatchId||(state.pendingStaffBatchId=id());await putRecord("state",state);const r=await fetch(API_BASE+"/staff/operations/sync",{method:"POST",headers:{"Accept":"application/json","Content-Type":"application/json","Authorization":"Bearer "+session.token},body:JSON.stringify({batch_id:batchId,revision:Number(state.staffRevision||0),operations:ops})});
 const data=await r.json().catch(()=>({}));
 if(!r.ok){if(r.status===409&&Number.isInteger(Number(data.revision)))state.staffRevision=Number(data.revision);await putRecord("state",state);updateStatus();throw Error(data.error||"El servidor rechazó la sincronización.")}
-state.pendingStaffOperations=[];await loadStaffWorkspace();await putRecord("state",state);updateStatus();alert("Operaciones confirmadas por el servidor.");
+state.pendingStaffOperations=[];state.pendingStaffBatchId=null;await putRecord("state",state);await loadStaffWorkspace();await putRecord("state",state);updateStatus();alert("Operaciones confirmadas por el servidor.");
 }catch(err){alert("No se pudo sincronizar: "+err.message+" Los datos locales permanecen guardados.")}
 }
 async function syncNow(){
