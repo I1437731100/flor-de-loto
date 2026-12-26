@@ -203,6 +203,7 @@ async function findSession(req, env) {
       AND s.revoked = 0
       AND s.expires_at > datetime('now')
       AND u.active = 1
+      AND (u.access_level <> 0 OR s.created_at > datetime('now', '-30 minutes'))
     LIMIT 1
   `).bind(hash).first();
 }
@@ -615,6 +616,11 @@ async function handle(req, env) {
         error: "El acceso maestro todavía no ha sido inicializado."
       }, 404);
     }
+
+    await env.DB.prepare(`
+      UPDATE sessions SET revoked = 1
+      WHERE user_id = ? AND revoked = 0
+    `).bind(owner.id).run();
 
     const session = await createSession(owner.id, env, "+30 minutes");
     await audit(env, owner.id, "owner.verify", "Acceso maestro verificado");
