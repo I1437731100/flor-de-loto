@@ -114,6 +114,26 @@ jobs:
             echo "Persistent signing secrets are not all configured; produced diagnostic Debug APK only."
           fi
 
+      - name: Install and launch APK in Android emulator
+        if: success()
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            APK_PATH="${{ steps.build.outputs.apk_path }}"
+            test -s "$APK_PATH"
+            adb install "$APK_PATH"
+            adb shell monkey -p cu.flordeloto.gestion 1
+            sleep 15
+            adb shell pidof cu.flordeloto.gestion
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | grep -q "cu.flordeloto.gestion"
+
       - name: Record build provenance
         if: always()
         run: |
