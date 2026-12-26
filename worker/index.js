@@ -26,7 +26,7 @@ function cors(req, env) {
   const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean);
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept",
     "Vary": "Origin"
   };
   if (origin && allowed.includes(origin)) headers["Access-Control-Allow-Origin"] = origin;
@@ -574,7 +574,7 @@ async function handle(req, env) {
 
   if (path === "/public/site" && req.method === "GET") {
     const row = await env.DB.prepare(`
-      SELECT business_name, hero_image_url, public_phone, public_whatsapp,
+      SELECT business_name, tagline, hero_image_url, public_phone, public_whatsapp,
         instagram_url, address, opening_hours
       FROM public_site WHERE id = 1 LIMIT 1
     `).first();
@@ -584,6 +584,7 @@ async function handle(req, env) {
     return reply(req, env, {
       ...(row || {}),
       ...(site.name ? { business_name: site.name } : {}),
+      ...(site.tagline ? { tagline: site.tagline } : {}),
       ...(site.description ? { description: site.description } : {}),
       ...(site.hero ? { hero_image_url: site.hero } : {}),
       ...(site.phone ? { public_phone: site.phone } : {}),
