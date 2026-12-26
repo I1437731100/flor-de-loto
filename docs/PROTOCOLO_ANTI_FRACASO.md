@@ -10,7 +10,7 @@
 2. **CI apuntando a una ruta inexistente:** el job web intentó ejecutar `npm install` en `gestion/`, carpeta ausente en el checkout evaluado. Playwright y las simulaciones no llegaron a ejecutarse. Un job que no ejecuta pruebas no equivale a una prueba aprobada.
 3. **Divergencia entre entornos:** producción y staging D1 tienen tablas y estructuras distintas. Staging no es una copia estructural fiable de producción.
 4. **Fuente desplegada no consolidada:** la fuente del Worker no estaba alineada con la rama principal. No se puede reconstruir o sustituir un Worker sin identificar primero la versión exacta desplegada y sus bindings.
-5. **Falsa señal de éxito parcial:** en PR #7, Pages generó una vista previa, pero el build/deploy del Worker falló y quedó como `Not deployed`. El éxito de Pages no valida el Worker ni la aplicación completa.
+5. **Falsa señal de éxito parcial:** en PR #7, Pages generó una vista previa, pero el build/deploy del Worker falló y quedó como `Not deployed`. El log de Cloudflare confirmó que `npx wrangler preview` falló porque la configuración efectiva de Wrangler no contenía el bloque `previews`. El éxito de Pages no valida el Worker ni la aplicación completa. No añadir ese bloque a una ubicación supuesta: primero identificar la configuración efectiva y su ruta.
 6. **Riesgo histórico de Git:** retirar un recurso de la rama actual no elimina necesariamente copias sensibles del historial. No subir datos reales, credenciales, fotos privadas ni exportaciones de clientas al repositorio.
 
 ## 2. Regla principal: conservar antes de reorganizar
@@ -41,6 +41,7 @@
 - Revisar diff completo, archivos añadidos/eliminados/renombrados y conflictos.
 - CI debe ejecutar en rutas existentes; los filtros deben incluir todos los directorios afectados (incluido `backend/**` cuando corresponda).
 - Un job omitido, bloqueado, no aplicable o que no llegó a ejecutar tests se reporta como **no probado**, nunca como aprobado.
+- Los checks del Worker y los tests de FL Gestión deben vivir en workflows separados: el workflow de Worker no debe ejecutar comandos desde `gestion/` cuando ese directorio no está en el checkout. El workflow de Gestión debe activarse por cambios reales bajo `gestion/**` y verificar que sus pruebas se ejecutan.
 - **Bloqueo:** `dirty`, conflictos, checks requeridos fallidos o no ejecutados impiden fusionar.
 
 ### G3 — Contratos y compatibilidad de datos
@@ -84,13 +85,14 @@ Nunca usar “terminado”, “funciona”, “seguro”, “offline” o “sin
 
 ## 5. Orden de trabajo seguro para esta transición
 
-1. Cerrar la evaluación del PR #7: identificar por qué falló el Worker build; no confundirlo con el preview de Pages.
-2. Auditar el workflow CI y corregir rutas/filtros en un cambio independiente, probando que los jobs realmente se ejecutan.
-3. Inspeccionar la app existente en `release/fl-gestion-offline-2026-12-23` y la fuente del Worker; producir un mapa de reutilización antes de copiar código.
-4. Resolver la estrategia de base de PR para que arquitectura y cambios de Worker no se mezclen ni dependan de borradores sin validar.
-5. Construir primero una prueba vertical mínima y real por producto, con datos ficticios y contratos compartidos.
-6. Probar persistencia offline, sincronización, conflictos, permisos y restauración antes de ampliar módulos.
-7. Solo después ampliar al mes simulado y solicitar aceptación para cualquier paso que afecte producción.
+1. Cerrar la evaluación del PR #7: el log de Cloudflare identifica el requisito `previews` ausente en la configuración efectiva de Wrangler. Determinar la ubicación/configuración real antes de corregirlo; no tocar producción ni repetir deploys a ciegas.
+2. Separar los workflows: `flor-de-loto-checks.yml` queda dedicado a validación estática del Worker/SQLite; los tests de Gestión se ejecutan desde su workflow específico cuando hay código `gestion/` presente.
+3. Verificar que la corrección del workflow no se interpreta como aprobación de Playwright/Android: esas suites siguen pendientes hasta ejecutarse en una rama que contenga la app.
+4. Inspeccionar la app existente en `release/fl-gestion-offline-2026-12-23` y la fuente del Worker; producir un mapa de reutilización antes de copiar código.
+5. Resolver la estrategia de base de PR para que arquitectura y cambios de Worker no se mezclen ni dependan de borradores sin validar.
+6. Construir primero una prueba vertical mínima y real por producto, con datos ficticios y contratos compartidos.
+7. Probar persistencia offline, sincronización, conflictos, permisos y restauración antes de ampliar módulos.
+8. Solo después ampliar al mes simulado y solicitar aceptación para cualquier paso que afecte producción.
 
 ## 6. Límites de autorización
 
