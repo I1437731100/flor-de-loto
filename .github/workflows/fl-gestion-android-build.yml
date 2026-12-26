@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build-debug-apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -62,6 +62,9 @@ jobs:
 
       - name: Generate native Android project
         run: npx cap add android
+
+      - name: Generate native Android launcher icons
+        run: node scripts/generate-android-icons.mjs
 
       - name: Sync Capacitor assets and plugins
         run: npx cap sync android

@@ -203,18 +203,19 @@ async function findSession(req, env) {
       AND s.revoked = 0
       AND s.expires_at > datetime('now')
       AND u.active = 1
+      AND (u.access_level <> 0 OR s.created_at > datetime('now', '-30 minutes'))
     LIMIT 1
   `).bind(hash).first();
 }
 
-async function createSession(userId, env) {
+async function createSession(userId, env, duration = `+${DAYS} days`) {
   const token = randomToken(32);
   const hash = await sha256(token);
   const id = randomToken(16);
 
   const expiration = await env.DB.prepare(`
     SELECT datetime('now', ?) AS expiration
-  `).bind(`+${DAYS} days`).first();
+  `).bind(duration).first();
 
   await env.DB.prepare(`
     INSERT INTO sessions (
@@ -596,11 +597,18 @@ async function handle(req, env) {
     const body = await readBody(req);
     if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
 
-    if (
-      !env.OWNER_MASTER_KEY ||
-      !safeEqual(body.master_key, env.OWNER_MASTER_KEY)
-    ) {
-      return reply(req, env, { error: "Clave maestra incorrecta." }, 401);
+    if (!env.OWNER_MASTER_KEY) {
+      return reply(req, env, {
+        error_code: "MASTER_KEY_NOT_CONFIGURED",
+        error: "La clave maestra no está configurada en este entorno."
+      }, 503);
+    }
+
+    if (!safeEqual(body.master_key, env.OWNER_MASTER_KEY)) {
+      return reply(req, env, {
+        error_code: "MASTER_KEY_INVALID",
+        error: "La clave maestra no coincide con la configurada en este entorno."
+      }, 401);
     }
 
     const owner = await env.DB.prepare(`
@@ -616,7 +624,12 @@ async function handle(req, env) {
       }, 404);
     }
 
-    const session = await createSession(owner.id, env);
+    await env.DB.prepare(`
+      UPDATE sessions SET revoked = 1
+      WHERE user_id = ? AND revoked = 0
+    `).bind(owner.id).run();
+
+    const session = await createSession(owner.id, env, "+30 minutes");
     await audit(env, owner.id, "owner.verify", "Acceso maestro verificado");
 
     return reply(req, env, {
@@ -688,6 +701,18 @@ async function handle(req, env) {
     if (!canCreateLevel(actor, level)) {
       return reply(req, env, { error: "No puedes crear ese nivel de acceso." }, 403);
     }
+
+    if (Number(actor.access_level) === 0 && level === 3) {
+      const existingOwner = await env.DB.prepare(`
+        SELECT id FROM users WHERE access_level = 3 LIMIT 1
+      `).first();
+      if (existingOwner) {
+        return reply(req, env, {
+          error: "Ya existe una cuenta de propietaria. No se puede crear otra desde la inicialización."
+        }, 409);
+      }
+    }
+
     if (await usernameOrEmailExists(env, username, email)) {
       return reply(req, env, {
         error: "El nombre de usuario o correo ya está registrado."

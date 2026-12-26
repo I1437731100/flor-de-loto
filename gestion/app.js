@@ -3,6 +3,7 @@
 "use strict";
 const IS_NATIVE=!!(window.Capacitor&&typeof window.Capacitor.isNativePlatform==="function"&&window.Capacitor.isNativePlatform());
 const API_BASE=window.FL_API_BASE||(IS_NATIVE?"https://flor-de-loto-api-staging.isnielbh88.workers.dev":location.origin==="https://flor-de-loto-d0q.pages.dev"?"https://flor-de-loto-api.isnielbh88.workers.dev":location.origin==="https://release-fl-gestion-offline-2.flor-de-loto-d0q.pages.dev"?"https://flor-de-loto-api-staging.isnielbh88.workers.dev":"");
+const API_ENVIRONMENT=API_BASE.includes("api-staging")?"PRUEBAS (STAGING)":API_BASE.includes("api.isnielbh88.workers.dev")?"PRODUCCIÓN":"NO CONFIGURADO";
 const DB_NAME="flor-de-loto-gestion-v1", DB_VERSION=1, STORE="workspace";
 const EMPTY=()=>({schema:1,clients:[],appointments:[],transactions:[],services:[
 {id:"srv-pestanas",name:"Extensiones de pestañas",category:"Pestañas",price:0,currency:"CUP",minutes:90,active:true},
@@ -29,27 +30,98 @@ function nav(){
 const homeFile=role==="staff"?"app-equipo.html":role==="client"?"clientas.html":"direccion.html";
 const staffLinks=[[homeFile,"⌂","Inicio","home"],["equipo-operaciones.html","✦","Operaciones","operations"],["equipo-agenda.html","▦","Agenda","agenda"],["equipo-clientas.html","♙","Clientas","clients"],["equipo-inventario.html","▤","Inventario","inventory"]];
 const ownerLinks=[[homeFile,"⌂","Inicio","home"],["agenda.html","▦","Citas","agenda"],["clientes.html","♙","Clientas","clients"],["caja.html","＄","Caja","cash"],["servicios.html","✧","Servicios","services"],["inventario.html","▤","Inventario","inventory"],["equipo.html","♧","Equipo","team"],["informes.html","▥","Informes","reports"]];
-const links=role==="staff"?staffLinks:role==="client"?[]:(session?.token||state.demo)?ownerLinks:[];
+const links=role==="staff"?staffLinks:role==="client"?[]:(session?.master?false:(session?.token||state.demo))?ownerLinks:[];
 return links.filter(x=>!(role==="owner"&&Number(session?.user?.access_level)===2&&x[3]==="team")).map(x=>'<a class="navlink '+(x[3]===page?"active":"")+'" href="'+x[0]+'"><span class="ico">'+x[1]+'</span>'+x[2]+'</a>').join("");
 }
-function shell(title,subtitle,body){const homeFile=role==="staff"?"app-equipo.html":role==="client"?"clientas.html":"direccion.html";const publicButton=role==="client"?' <a class="btn" href="https://flor-de-loto-d0q.pages.dev/" target="_blank" rel="noopener">Web pública</a>':"";const syncButton=role==="client"?"":'<button class="btn ghost" id="sync-button" type="button">↻ Sincronizar</button>';document.title=title+" · FL Gestión";$("#app").innerHTML='<header class="topbar"><a class="brand" href="'+homeFile+(role==="staff"?"?role=staff":"")+'"><img src="assets/fl-icon.svg" alt=""><span><strong>Flor de Loto</strong><small>GESTIÓN · SALÓN DE BELLEZA</small></span></a><div class="top-actions"><span id="connection-status" class="status"></span>'+syncButton+publicButton+'</div></header><nav class="mobile-nav">'+nav()+'</nav><div class="layout"><aside class="sidebar">'+nav()+'</aside><main><div class="page-head"><div><span class="eyebrow">Flor de Loto · Gestión sencilla</span><h1>'+title+'</h1><p>'+subtitle+'</p></div></div><div class="syncbar"><span id="sync-note"></span><span>Datos locales guardados en este dispositivo</span></div><div class="notice">VERSIÓN DE VALIDACIÓN · No introducir datos personales reales ni utilizar como caja oficial. La autorización por módulo y la sincronización multi-dispositivo deben completarse y probarse antes de producción.</div>'+body+'</main></div><footer class="footer">Flor de Loto · Herramienta interna. Los datos de demostración están separados de los registros reales.</footer>'}
+function shell(title,subtitle,body){const homeFile=role==="staff"?"app-equipo.html":role==="client"?"clientas.html":"direccion.html";const publicButton=role==="client"?' <a class="btn" href="https://flor-de-loto-d0q.pages.dev/" target="_blank" rel="noopener">Web pública</a>':"";const syncButton=role==="client"||session?.master?"":'<button class="btn ghost" id="sync-button" type="button">↻ Sincronizar</button>';document.title=title+" · FL Gestión";$("#app").innerHTML='<header class="topbar"><a class="brand" href="'+homeFile+(role==="staff"?"?role=staff":"")+'"><img src="assets/fl-icon.svg" alt=""><span><strong>Flor de Loto</strong><small>GESTIÓN · SALÓN DE BELLEZA</small></span></a><div class="top-actions"><span id="connection-status" class="status"></span>'+syncButton+publicButton+'</div></header><nav class="mobile-nav">'+nav()+'</nav><div class="layout"><aside class="sidebar">'+nav()+'</aside><main><div class="page-head"><div><span class="eyebrow">Flor de Loto · Gestión sencilla</span><h1>'+title+'</h1><p>'+subtitle+'</p></div></div><div class="syncbar"><span id="sync-note"></span><span>Datos locales guardados en este dispositivo</span></div><div class="notice">VERSIÓN DE VALIDACIÓN · No introducir datos personales reales ni utilizar como caja oficial. La autorización por módulo y la sincronización multi-dispositivo deben completarse y probarse antes de producción.</div>'+body+'</main></div><footer class="footer">Flor de Loto · Herramienta interna. Los datos de demostración están separados de los registros reales.<span class="footer-credit">Desarrollo digital · <a class="footer-brand" href="https://portela-digital-solutions.isnielbh88.workers.dev/" target="_blank" rel="noopener noreferrer" aria-label="Visitar Portela Digital Solutions">Portela Digital Solutions</a></span></footer>'}
 function table(headers,rows){if(!rows.length)return '<div class="empty">Todavía no hay registros.</div>';return '<div class="table-wrap"><table><thead><tr>'+headers.map(x=>"<th>"+x+"</th>").join("")+'</tr></thead><tbody>'+rows.join("")+'</tbody></table></div>'}
 function moduleLinks(){return '<div class="module-grid"><a class="module" href="agenda.html"><span class="big">▦</span><span><b>Citas</b><small>Agenda y reservas</small></span></a><a class="module" href="clientes.html"><span class="big">♙</span><span><b>Clientas</b><small>Fichas e historial</small></span></a><a class="module" href="caja.html"><span class="big">＄</span><span><b>Caja</b><small>Cobros y gastos</small></span></a><a class="module" href="servicios.html"><span class="big">✧</span><span><b>Servicios</b><small>Catálogo y precios</small></span></a><a class="module" href="inventario.html"><span class="big">▤</span><span><b>Inventario</b><small>Existencias</small></span></a><a class="module" href="equipo.html"><span class="big">♧</span><span><b>Equipo</b><small>Trabajadores y roles</small></span></a><a class="module" href="informes.html"><span class="big">▥</span><span><b>Informes</b><small>Resumen y auditoría</small></span></a></div>'}
 function home(){
 if(role==="client"){clientHome();return}
 if(role==="staff"){staffHome();return}
-const authenticated=!!session?.token&&!session.user?.must_change_password;
+const masterSession=!!session?.master;
+const authenticated=!!session?.token&&!session.user?.must_change_password&&!masterSession;
 const allowDemo=location.hostname==="127.0.0.1"||location.hostname==="localhost"||API_BASE.includes("api-staging");
 const income=state.transactions.filter(x=>x.type==="income"&&x.date===today()).reduce((a,x)=>a+Number(x.amount),0);
 const expenses=state.transactions.filter(x=>x.type==="expense"&&x.date===today()).reduce((a,x)=>a+Number(x.amount),0);
 const appointments=state.appointments.filter(x=>x.date===today()).length;
 const demoNote=state.demo?'<div class="notice">Modo de prueba: los datos ficticios permanecen aislados y no se envían al servidor.</div>':"";
-const loginPanel=authenticated?'<section class="card" style="margin-top:15px"><h2>Sesión de Dirección</h2><p class="muted">Sesión activa: '+esc(session.user?.username||"Propietaria")+'</p><button class="btn ghost" id="owner-logout">Cerrar sesión</button></section>':session?.user?.must_change_password?'<section class="card"><h2>Cambio obligatorio de contraseña</h2><form id="change-password-form" class="form"><div class="field"><label>Contraseña actual</label><input name="current_password" type="password" required></div><div class="field"><label>Nueva contraseña (mínimo 10 caracteres)</label><input name="new_password" type="password" minlength="10" required></div><div class="field full"><button class="btn primary">Actualizar contraseña</button></div></form><p id="change-password-result" class="muted"></p></section>':'<section class="card"><h2>Acceso privado de Dirección</h2><p class="muted">Inicia sesión con la cuenta de la propietaria o de gestión autorizada.</p><form id="login-form" class="form"><div class="field"><label>Usuario</label><input name="username" autocomplete="username" required></div><div class="field"><label>Contraseña</label><input name="password" type="password" autocomplete="current-password" required></div><div class="field full"><button class="btn primary" type="submit">Iniciar sesión</button></div></form><p class="muted" id="login-result" aria-live="polite"></p></section>';
-const workArea=(authenticated||state.demo)?'<div class="grid three"><section class="card"><span class="muted">Citas de hoy</span><div class="metric">'+appointments+'</div></section><section class="card"><span class="muted">Cobros de hoy</span><div class="metric">'+money(income)+'</div></section><section class="card"><span class="muted">Gastos de hoy</span><div class="metric">'+money(expenses)+'</div></section></div><section class="card" style="margin-top:15px"><h2>¿Qué necesitas hacer?</h2>'+moduleLinks()+'</section>':'<div class="notice">Los módulos administrativos permanecen bloqueados hasta validar la contraseña.</div>';
-const demoPanel=allowDemo?'<section class="card" style="margin-top:15px"><h2>Práctica guiada</h2><p class="muted">Carga datos ficticios para probar las pantallas sin afectar el servidor ni los registros reales.</p><div class="actions"><button class="btn primary" id="load-demo">Cargar mes de demostración</button><button class="btn danger" id="clear-demo">Borrar datos de demostración</button></div></section>':"";
+const loginPanel=masterSession?'<section class="card master-setup-card" style="margin-top:15px"><h2>Inicialización protegida</h2><p class="muted">Acceso técnico validado. Desde aquí se crea la primera cuenta de propietaria; no habilita los módulos operativos.</p><div id="master-setup-content" aria-live="polite"><p class="muted">Comprobando el estado de inicialización…</p></div></section>':authenticated?'<section class="card" style="margin-top:15px"><h2>Sesión de Dirección</h2><p class="muted">Sesión activa: '+esc(session.user?.username||"Propietaria")+'</p><button class="btn ghost" id="owner-logout">Cerrar sesión</button></section>':session?.user?.must_change_password?'<section class="card"><h2>Cambio obligatorio de contraseña</h2><form id="change-password-form" class="form"><div class="field"><label>Contraseña actual</label><input name="current_password" type="password" required></div><div class="field"><label>Nueva contraseña (mínimo 10 caracteres)</label><input name="new_password" type="password" minlength="10" required></div><div class="field full"><button class="btn primary">Actualizar contraseña</button></div></form><p id="change-password-result" class="muted"></p></section>':'<section class="card"><h2>Acceso privado de Dirección</h2><p class="muted">Inicia sesión con la cuenta de la propietaria o de gestión autorizada.</p><form id="login-form" class="form"><div class="field"><label>Usuario</label><input name="username" autocomplete="username" required></div><div class="field"><label>Contraseña</label><input name="password" type="password" autocomplete="current-password" required></div><div class="field full"><button class="btn primary" type="submit">Iniciar sesión</button></div></form><p class="muted" id="login-result" aria-live="polite"></p><div class="master-access"><button class="master-access-trigger" id="open-master-dialog" type="button">Configuración inicial</button></div></section><dialog class="master-dialog" id="master-key-dialog" aria-labelledby="master-dialog-title"><form id="master-login-form" class="master-dialog-inner"><button class="master-dialog-close" id="close-master-dialog" type="button" aria-label="Cerrar">×</button><span class="eyebrow">Acceso técnico</span><h2 id="master-dialog-title">Inicialización protegida</h2><p class="muted">Introduce la clave maestra para habilitar únicamente el procedimiento de configuración inicial.</p><p class="master-env-label">Entorno conectado: <strong>'+API_ENVIRONMENT+'</strong>. Usa la clave maestra de este entorno; la clave de inicialización es diferente.</p><div class="field"><label for="master-key-input">Clave maestra</label><input id="master-key-input" name="master_key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required></div><button class="btn primary" type="submit">Verificar clave</button><p id="master-login-result" class="muted" aria-live="polite"></p></form></dialog>';
+const workArea=masterSession?'<div class="notice">La sesión maestra solo permite comprobar e iniciar la configuración de cuentas. No permite registrar citas, cobros, gastos ni operar el salón.</div>':(authenticated||state.demo)?'<div class="grid three"><section class="card"><span class="muted">Citas de hoy</span><div class="metric">'+appointments+'</div></section><section class="card"><span class="muted">Cobros de hoy</span><div class="metric">'+money(income)+'</div></section><section class="card"><span class="muted">Gastos de hoy</span><div class="metric">'+money(expenses)+'</div></section></div><section class="card" style="margin-top:15px"><h2>¿Qué necesitas hacer?</h2>'+moduleLinks()+'</section>':'<div class="notice">Los módulos administrativos permanecen bloqueados hasta validar la contraseña.</div>';
+const demoPanel=!masterSession&&allowDemo?'<section class="card" style="margin-top:15px"><h2>Práctica guiada</h2><p class="muted">Carga datos ficticios para probar las pantallas sin afectar el servidor ni los registros reales.</p><div class="actions"><button class="btn primary" id="load-demo">Cargar mes de demostración</button><button class="btn danger" id="clear-demo">Borrar datos de demostración</button></div></section>':"";
 shell("Inicio","Lo importante del salón, sin menús complicados.",demoNote+workArea+loginPanel+demoPanel);
+if(masterSession)loadMasterSetup();
+$("#open-master-dialog")?.addEventListener("click",()=>{$("#master-key-dialog")?.showModal();$("#master-key-input")?.focus()});
+$("#close-master-dialog")?.addEventListener("click",()=>$("#master-key-dialog")?.close());
+$("#master-login-form")?.addEventListener("submit",verifyMasterKey);
 $("#owner-logout")?.addEventListener("click",async()=>{if(session?.token&&API_BASE)await fetch(API_BASE+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+session.token}}).catch(()=>{});session=null;sessionStorage.removeItem("fl_gestion_session");await deleteRecord("offlineAuth");location.reload()});
 }
+
+async function verifyMasterKey(e){
+e.preventDefault();
+const form=e.currentTarget,input=form.elements.master_key,out=$("#master-login-result"),button=form.querySelector('button[type="submit"]');
+if(!API_BASE||!navigator.onLine){out.textContent="La verificación requiere conexión segura con el servidor.";input.value="";return}
+const masterKey=input.value;
+if(!masterKey){out.textContent="Introduce la clave maestra.";return}
+button.disabled=true;out.textContent="Verificando…";
+try{
+const r=await fetch(API_BASE+"/owner/verify",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({master_key:masterKey})});
+const data=await r.json().catch(()=>({}));
+if(!r.ok){if(data.error_code==="MASTER_KEY_NOT_CONFIGURED")throw Error("OWNER_MASTER_KEY no está configurada en el entorno "+API_ENVIRONMENT+".");if(data.error_code==="MASTER_KEY_INVALID"||r.status===401)throw Error("El servidor rechazó la clave para "+API_ENVIRONMENT+". Comprueba que uses OWNER_MASTER_KEY de este entorno, no OWNER_BOOTSTRAP_KEY ni la clave del otro entorno.");throw Error(data.error||"No se pudo verificar la clave.");}
+if(!data.access_token||data.user?.role!=="master")throw Error("El servidor no devolvió una sesión maestra válida.");
+session={token:data.access_token,user:data.user,expires_at:data.expires_at,master:true};
+sessionStorage.setItem("fl_gestion_session",JSON.stringify(session));
+input.value="";
+$("#master-key-dialog")?.close();
+location.reload();
+}catch(err){out.textContent=err.message;input.value="";input.focus()}
+finally{button.disabled=false}
+}
+async function masterFetch(path,method="GET",body){
+if(!session?.master||!session.token||!API_BASE)throw Error("La sesión de configuración no está disponible.");
+const options={method,headers:{"Accept":"application/json","Authorization":"Bearer "+session.token}};
+if(body!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body)}
+const r=await fetch(API_BASE+path,options),data=await r.json().catch(()=>({}));
+if(!r.ok)throw Error(data.error||"No se pudo completar la operación (HTTP "+r.status+").");
+return data;
+}
+async function closeMasterSession(){
+if(session?.token&&API_BASE)await fetch(API_BASE+"/auth/logout",{method:"POST",headers:{"Authorization":"Bearer "+session.token}}).catch(()=>{});
+session=null;sessionStorage.removeItem("fl_gestion_session");location.reload();
+}
+async function loadMasterSetup(){
+const host=$("#master-setup-content");if(!host)return;
+if(!navigator.onLine){host.innerHTML='<div class="notice bad">La configuración inicial requiere conexión segura. No se habilita sin validación del servidor.</div><button class="btn ghost" id="master-exit">Volver al acceso normal</button>';$("#master-exit")?.addEventListener("click",closeMasterSession);return}
+host.innerHTML='<p class="muted">Consultando las cuentas autorizadas…</p>';
+try{
+const data=await masterFetch("/users"),users=Array.isArray(data.users)?data.users:[];
+const owner=users.find(x=>Number(x.access_level)===3);
+if(owner){
+host.innerHTML='<div class="notice good">La cuenta de propietaria ya está creada. La inicialización está completada. Para operar el salón, cierra este procedimiento e inicia sesión con las credenciales de la propietaria.</div><p class="muted">Cuenta registrada: <strong>'+esc(owner.username)+'</strong></p><button class="btn primary" id="master-exit">Volver al acceso normal</button>';
+$("#master-exit")?.addEventListener("click",closeMasterSession);return;
+}
+host.innerHTML='<p class="muted">No existe todavía una cuenta de propietaria. Crea la cuenta inicial con un usuario único y un correo opcional. El servidor generará una contraseña temporal de un solo uso y exigirá cambiarla en el primer inicio.</p><form id="master-owner-form" class="form"><div class="field"><label for="master-owner-username">Usuario de la propietaria</label><input id="master-owner-username" name="username" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]{3,40}" autocomplete="off" required></div><div class="field"><label for="master-owner-email">Correo electrónico (opcional)</label><input id="master-owner-email" name="email" type="email" maxlength="254" autocomplete="off"></div><div class="field full"><button class="btn primary" type="submit">Crear cuenta de propietaria</button></div></form><p id="master-owner-result" class="muted" aria-live="polite"></p><button class="btn ghost" id="master-exit" type="button">Cancelar y volver al acceso normal</button>';
+$("#master-exit")?.addEventListener("click",closeMasterSession);
+$("#master-owner-form")?.addEventListener("submit",createInitialOwner);
+}catch(err){
+host.innerHTML='<div class="notice bad">'+esc(err.message)+'</div><button class="btn ghost" id="master-retry" type="button">Reintentar</button> <button class="btn ghost" id="master-exit" type="button">Cerrar sesión</button>';
+$("#master-retry")?.addEventListener("click",loadMasterSetup);$("#master-exit")?.addEventListener("click",closeMasterSession);
+}
+}
+async function createInitialOwner(e){
+e.preventDefault();const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),out=$("#master-owner-result"),d=Object.fromEntries(new FormData(form).entries());
+d.access_level=3;if(!d.email)d.email=null;
+button.disabled=true;out.textContent="Creando la cuenta en el servidor…";
+try{
+const data=await masterFetch("/users","POST",d);
+if(!data.temporary_password)throw Error("La cuenta se creó, pero el servidor no devolvió la contraseña temporal. Contacta con soporte antes de continuar.");
+form.hidden=true;
+out.innerHTML='<span class="notice good">Cuenta de propietaria creada. La contraseña temporal se muestra una sola vez; guárdala y entrégala por un canal privado. El primer acceso exigirá cambiarla.</span><label class="master-secret-label" for="master-temporary-password">Contraseña temporal (visible solo ahora)</label><input id="master-temporary-password" class="master-secret-output" type="text" readonly autocomplete="off" spellcheck="false" value="'+esc(data.temporary_password)+'"><p class="muted">'+esc(data.message||"No cierres esta pantalla hasta haber guardado la contraseña temporal.")+'</p><button class="btn primary" id="master-finish" type="button">Finalizar y volver al acceso</button>';
+$("#master-finish")?.addEventListener("click",()=>{if(confirm("¿Ya guardaste la contraseña temporal? Al cerrar esta pantalla no podrá volver a consultarse."))closeMasterSession()});
+}catch(err){out.textContent=err.message}
+finally{button.disabled=false}
+}
+
 async function flushBookingQueue(){if(role!=="client"||!API_BASE||!navigator.onLine||!state.bookingQueue?.length)return;const pending=[...state.bookingQueue];for(const item of pending){try{const r=await fetch(API_BASE+"/public/booking-requests",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(item.payload)});if(!r.ok)continue;state.bookingQueue=state.bookingQueue.filter(x=>x.id!==item.id);await persist()}catch{break}}const out=$("#booking-result");if(out&&pending.length)out.textContent=state.bookingQueue.length?"Hay solicitudes guardadas pendientes de envío.":"Las solicitudes guardadas se enviaron al salón; quedan pendientes de aprobación."}
 async function loadPublicServices(){
 const select=$("#public-booking-form select[name='service_id']");if(!select)return;
@@ -317,9 +389,10 @@ state.pendingStaffOperations=Array.isArray(state.pendingStaffOperations)?state.p
 meta=await getRecord("sync")||meta;
 try{session=JSON.parse(sessionStorage.getItem("fl_gestion_session")||"null")}catch{}
 if(session?.token&&API_BASE&&navigator.onLine&&role!=="client"){
-try{const vr=await fetch(API_BASE+"/auth/me",{headers:{"Authorization":"Bearer "+session.token}});if(!vr.ok)throw Error("Sesión vencida");const vd=await vr.json();session.user=vd.user;session.expires_at=vd.expires_at;sessionStorage.setItem("fl_gestion_session",JSON.stringify(session))}
+try{const endpoint=session.master?"/owner/me":"/auth/me";const vr=await fetch(API_BASE+endpoint,{headers:{"Authorization":"Bearer "+session.token}});if(!vr.ok)throw Error("Sesión vencida");const vd=await vr.json();session.user=vd.user;session.expires_at=vd.expires_at;sessionStorage.setItem("fl_gestion_session",JSON.stringify(session))}
 catch{session=null;sessionStorage.removeItem("fl_gestion_session")}
 }
+if(role==="owner"&&session?.master&&page!=="home"){location.replace("index.html");return}
 if(session?.user?.access_level===1&&role!=="staff"){location.replace("app-equipo.html");return}
 if(role==="staff"&&session?.user&&Number(session.user.access_level)!==1){location.replace("direccion.html");return}
 if(role==="owner"&&!session?.token&&!state.demo&&page!=="home"){location.replace("index.html");return}
@@ -338,6 +411,7 @@ bindForms();
 if(!API_BASE){const b=$("#login-form button");if(b)b.disabled=true;const m=$("#login-result");if(m)m.textContent="La conexión con el servidor está desactivada en este entorno."}
 $("#sync-button")?.addEventListener("click",syncNow);
 $("#login-form")?.addEventListener("submit",login);
+if($("#master-login-form")&&!API_BASE){const b=$("#master-login-form button[type=submit]");if(b)b.disabled=true;$("#master-login-result").textContent="La conexión con el servidor está desactivada en este entorno."}
 $("#change-password-form")?.addEventListener("submit",async e=>{
 e.preventDefault();const out=$("#change-password-result");if(!API_BASE||!session?.token){if(out)out.textContent="No hay una sesión válida.";return}
 const d=Object.fromEntries(new FormData(e.target).entries());
@@ -350,7 +424,7 @@ if(role==="staff")await loadStaffWorkspace();else await syncNow();location.reloa
 });
 $("#load-demo")?.addEventListener("click",async()=>{if(state.demo&&!confirm("Reemplazar el conjunto de demostración actual?"))return;state=demoData();await persist();location.reload()});
 $("#clear-demo")?.addEventListener("click",async()=>{if(!state.demo){alert("No hay datos de demostración activos.");return}if(!confirm("Borrar los datos de demostración de este dispositivo?"))return;state=EMPTY();meta.pending=true;await persist();location.reload()});
-window.addEventListener("online",()=>{updateStatus();if(role==="client"){loadPublicServices();flushBookingQueue()}else if(role==="staff"&&session?.token&&(state.pendingStaffOperations||[]).length)syncStaffNow();else if(role==="owner"&&session?.token&&meta.pending)syncNow()});
+window.addEventListener("online",()=>{updateStatus();if(role==="client"){loadPublicServices();flushBookingQueue()}else if(role==="staff"&&session?.token&&(state.pendingStaffOperations||[]).length)syncStaffNow();else if(role==="owner"&&session?.token&&!session?.master&&meta.pending)syncNow()});
 window.addEventListener("offline",updateStatus);
 updateStatus();
 if(role==="client"&&navigator.onLine)flushBookingQueue();

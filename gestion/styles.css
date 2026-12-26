@@ -15,7 +15,24 @@ main{min-width:0}.page-head{display:flex;align-items:flex-end;justify-content:sp
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;margin-top:14px}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:12px 13px;border-bottom:1px solid rgba(73,52,90,.65);font-size:.85rem}th{color:var(--gold);font-size:.75rem;text-transform:uppercase;letter-spacing:.07em;background:#1c1325}td{color:#eee5f4}tr:last-child td{border-bottom:0}.empty{padding:24px;text-align:center;color:var(--muted)}
 .notice{border:1px solid #6e5838;background:rgba(212,175,106,.09);padding:13px 15px;border-radius:13px;color:var(--gold2);font-size:.85rem;line-height:1.5;margin-bottom:14px}.notice.good{border-color:#315f43;background:rgba(82,157,105,.1)}.notice.bad{border-color:#7e4141;background:rgba(170,70,70,.1)}
 .login{display:flex;align-items:center;gap:7px}.login input{width:118px;background:#0f0a15;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px}.syncbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 15px;color:var(--muted);font-size:.8rem}
-.footer{max-width:1120px;margin:0 auto;padding:0 16px 26px;color:#8e7d9d;font-size:.75rem}
+.footer{max-width:1120px;margin:0 auto;padding:0 16px 26px;color:#8e7d9d;font-size:.75rem}.footer-credit{display:block;margin-top:7px;padding-top:6px;border-top:1px solid rgba(142,125,157,.14);font-size:.68rem;opacity:.82}.footer-brand{color:#b5a3c2}.footer-credit a{color:inherit;text-decoration:underline;text-decoration-color:rgba(142,125,157,.35);text-underline-offset:2px}.footer-credit a:hover,.footer-credit a:focus-visible{color:var(--gold2)}
 .mobile-nav{display:none}
 @media(max-width:760px){.layout{grid-template-columns:1fr;padding-top:15px}.sidebar{display:none}.mobile-nav{display:flex;overflow:auto;gap:7px;padding:0 16px 10px;position:sticky;top:66px;z-index:15;background:rgba(11,7,16,.96)}.mobile-nav .navlink{white-space:nowrap;padding:9px 12px;border:1px solid var(--line);margin:0;font-size:.8rem}.topbar{padding:10px 14px}.brand img{width:36px;height:36px}.status{display:none}.grid.three{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.grid,.form{grid-template-columns:1fr}.field.full{grid-column:auto}.module-grid{grid-template-columns:1fr}.page-head{align-items:flex-start;flex-direction:column}.top-actions .btn{padding:9px 10px;font-size:.78rem}.login input{width:90px}.brand small{font-size:.58rem}.card{padding:14px}}
+
+/* Acceso de configuración: deliberadamente secundario respecto al inicio normal. */
+.master-access{display:flex;justify-content:flex-end;margin-top:12px}
+.master-access-trigger{border:0;background:transparent;color:#9b89a9;padding:5px 2px;font-size:.72rem;text-decoration:underline;text-decoration-color:rgba(155,137,169,.45);text-underline-offset:3px}
+.master-access-trigger:hover,.master-access-trigger:focus-visible{color:var(--gold2)}
+.master-dialog{width:min(440px,calc(100vw - 28px));border:1px solid var(--line);border-radius:20px;padding:0;background:var(--panel);color:var(--ink);box-shadow:0 24px 80px rgba(0,0,0,.55)}
+.master-dialog::backdrop{background:rgba(5,3,8,.76);backdrop-filter:blur(5px)}
+.master-dialog-inner{position:relative;display:grid;gap:14px;padding:24px}
+.master-dialog-inner h2{margin:0;color:var(--gold2);font-family:Georgia,serif;font-weight:500}
+.master-dialog-inner .field{margin:0}
+.master-dialog-close{position:absolute;right:16px;top:12px;border:0;background:transparent;color:var(--muted);font-size:1.7rem;line-height:1;padding:4px 8px}
+.master-setup-card{max-width:720px}
+.master-secret-label{display:block;color:var(--lav);font-size:.82rem;font-weight:650;margin:12px 0 6px}
+.master-secret-output{display:block;width:100%;padding:13px;border:1px solid var(--gold);border-radius:10px;background:#0f0a15;color:var(--gold2);font:600 .9rem ui-monospace,monospace;user-select:all}
+@media(max-width:480px){.master-dialog-inner{padding:20px}.master-dialog-inner .btn{width:100%}}
+
+.master-env-label{font-size:.76rem;color:var(--muted);margin-top:-3px}.master-env-label strong{color:var(--gold2);font-weight:600}
