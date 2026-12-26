@@ -1,5 +1,5 @@
 
-const CACHE="fl-gestion-shell-v5";
+const CACHE="fl-gestion-shell-v6";
 const CORE=["./","./index.html","./agenda.html","./clientes.html","./caja.html","./servicios.html","./inventario.html","./equipo.html","./informes.html","./clientas.html","./app-equipo.html","./direccion.html","./operaciones.html","./equipo-operaciones.html","./equipo-agenda.html","./equipo-clientas.html","./equipo-inventario.html","./styles.css","./app.js","./manifest.webmanifest","./manifest-clientas.webmanifest","./manifest-equipo.webmanifest","./manifest-direccion.webmanifest","./assets/fl-icon.svg"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
