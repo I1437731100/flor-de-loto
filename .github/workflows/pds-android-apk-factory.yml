@@ -160,22 +160,22 @@ jobs:
           echo "$BADGING" | grep -q "package: name='cu.flordeloto.gestion'"
           mkdir -p ../factory-output
           cp "$APK" ../factory-output/FL-Gestion-${{ inputs.build_mode }}.apk
-          echo "apk= factory-output/FL-Gestion-${{ inputs.build_mode }}.apk" >> "$GITHUB_OUTPUT"
+          echo "apk=factory-output/FL-Gestion-${{ inputs.build_mode }}.apk" >> "$GITHUB_OUTPUT"
           echo "$BADGING" | head -n 1 > ../factory-output/package-badging.txt
 
       - name: Generate provenance and checksum
         shell: bash
+        env:
+          PRODUCT: ${{ inputs.product }}
+          MODE: ${{ inputs.build_mode }}
         run: |
           set -euo pipefail
           APK="../factory-output/FL-Gestion-${{ inputs.build_mode }}.apk"
           HASH="$(sha256sum "$APK" | awk '{print $1}')"
           CERT="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}')"
-          node -e 'const fs=require("fs"); const p={schema:"pds.android-apk-provenance.v1",product:process.env.PRODUCT,packageId:"cu.flordeloto.gestion",buildMode:process.env.MODE,environment:process.env.MODE==="release"?"production-candidate":"staging",commit:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,node:process.version,java:process.env.JAVA_VERSION||"21",certificateSha256:process.env.CERT||null,apkSha256:process.env.HASH}; fs.writeFileSync("../factory-output/provenance.json",JSON.stringify(p,null,2)+"\n");' 
-        env:
-          PRODUCT: ${{ inputs.product }}
-          MODE: ${{ inputs.build_mode }}
-          CERT: ${{ steps.artifact.outputs.cert }}
-          HASH: ${{ steps.artifact.outputs.hash }}
+          export HASH CERT
+          node -e 'const fs=require("fs"); const p={schema:"pds.android-apk-provenance.v1",product:process.env.PRODUCT,packageId:"cu.flordeloto.gestion",buildMode:process.env.MODE,environment:process.env.MODE==="release"?"production-candidate":"staging",commit:process.env.GITHUB_SHA,ref:process.env.GITHUB_REF,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT,node:process.version,java:"21",certificateSha256:process.env.CERT||null,apkSha256:process.env.HASH}; fs.writeFileSync("../factory-output/provenance.json",JSON.stringify(p,null,2)+"\\n");'
+          printf '%s  %s\\n' "$HASH" "FL-Gestion-${{ inputs.build_mode }}.apk" > ../factory-output/SHA256SUMS
 
       - name: Upload immutable build artifact
         uses: actions/upload-artifact@v4
