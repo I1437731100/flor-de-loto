@@ -179,13 +179,15 @@ async function audit(env, userId, action, details = "") {
 async function requireSession(req, env) { return await findSession(req, env); }
 function canManageTarget(actor, targetLevel) {
   const a = Number(actor.access_level), t = Number(targetLevel);
-  if (a === 0) return [1, 2, 3].includes(t);
-  if (a === 3) return [1, 2].includes(t);
-  return false;
+  // Level 0 is break-glass technical access, never personnel/business administration.
+  // Only the business owner (level 3) manages staff and management accounts.
+  return a === 3 && [1, 2].includes(t);
 }
 function canCreateLevel(actor, targetLevel) {
   const a = Number(actor.access_level), t = Number(targetLevel);
-  if (a === 0) return [1, 2, 3].includes(t);
+  // Technical bootstrap may provision only the first owner account.
+  if (a === 0) return t === 3;
+  // The owner may create operational staff and management accounts, not another owner.
   if (a === 3) return [1, 2].includes(t);
   return false;
 }
@@ -252,7 +254,7 @@ async function handle(req, env) {
 
   if (path === "/management/services" && req.method === "GET") {
     const actor = await requireSession(req, env);
-    if (!actor || ![0, 2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+    if (!actor || ![2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para editar los servicios." }, 403);
     const rows = await env.DB.prepare(`
       SELECT s.id, s.name, s.description, s.duration_minutes, s.price,
@@ -289,7 +291,7 @@ async function handle(req, env) {
 
   if (path === "/management/state" && ["GET", "PUT"].includes(req.method)) {
     const actor = await requireSession(req, env);
-    if (!actor || ![0, 2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+    if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para acceder a la gestión central." }, 403);
     await env.DB.prepare(`
       CREATE TABLE IF NOT EXISTS management_state (
@@ -448,7 +450,7 @@ async function handle(req, env) {
 
   if (path === "/users" && req.method === "GET") {
     const actor = await requireSession(req, env);
-    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+    if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
     const rows = Number(actor.access_level) === 0
       ? await env.DB.prepare("SELECT id, username, email, access_level, active, must_change_password FROM users WHERE access_level IN (1,2,3) ORDER BY access_level DESC, username COLLATE NOCASE").all()
@@ -458,7 +460,7 @@ async function handle(req, env) {
 
   if (path === "/users" && req.method === "POST") {
     const actor = await requireSession(req, env);
-    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+    if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
     const body = await readBody(req);
     if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
@@ -469,6 +471,10 @@ async function handle(req, env) {
       return reply(req, env, { error: "El usuario debe tener entre 3 y 40 caracteres: letras, números, punto, guion o guion bajo." }, 400);
     if (!validEmail(email)) return reply(req, env, { error: "El correo electrónico no es válido." }, 400);
     if (!canCreateLevel(actor, level)) return reply(req, env, { error: "No puedes crear ese nivel de acceso." }, 403);
+    if (Number(actor.access_level) === 0) {
+      const existingOwner = await env.DB.prepare("SELECT id FROM users WHERE access_level = 3 AND active = 1 LIMIT 1").first();
+      if (existingOwner) return reply(req, env, { error: "El acceso técnico solo puede provisionar la primera cuenta de propietaria. La administración posterior corresponde al nivel 3." }, 403);
+    }
     if (await usernameOrEmailExists(env, username, email))
       return reply(req, env, { error: "El nombre de usuario o correo ya está registrado." }, 409);
     const temporaryPassword = randomToken(12), hash = await passwordHash(temporaryPassword);
@@ -498,7 +504,7 @@ async function handle(req, env) {
   const updateMatch = path.match(/^\/users\/(\d+)$/);
   if (updateMatch && req.method === "PUT") {
     const actor = await requireSession(req, env);
-    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+    if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
     const targetId = Number(updateMatch[1]), target = await getUserById(env, targetId);
     if (!target || !canManageTarget(actor, target.access_level))
