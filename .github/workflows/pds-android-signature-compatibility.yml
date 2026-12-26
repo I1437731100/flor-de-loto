@@ -75,11 +75,13 @@ jobs:
               f"{indent}}}\\n\\n"
           )
           s = s[:marker.start()] + signing + s[marker.start():]
-          release = re.search(r"(?m)^(\\s*)release\\s*\\{", s[marker.end():])
+          marker2 = re.search(r"(?m)^(\s*)buildTypes\s*\{", s)
+          if not marker2:
+              raise SystemExit("Could not relocate buildTypes block after signing insertion.")
+          release = re.search(r"(?m)^(\s*)release\s*\{", s[marker2.end():])
           if not release:
               raise SystemExit("Could not locate release build type.")
-          pos = marker.end() + release.end()
-          s = s[:pos] + "\\n            signingConfig signingConfigs.pdsTest" + s[pos:]
+          pos = marker2.end() + release.end()
           p.write_text(s)
           PY
 
