@@ -106,9 +106,9 @@ test("cada perfil publica su manifiesto PWA y el Service Worker conserva los tre
 });
 
 test("el acceso maestro es discreto y la clave nunca queda guardada",async({page})=>{
- await page.addInitScript(()=>{window.FL_API_BASE="https://api.test"});
+ await page.addInitScript(()=>{window.FL_API_BASE="https://flor-de-loto-api-staging.isnielbh88.workers.dev"});
  let verifyCalls=0,createBody=null;
- await page.route("https://api.test/**",async route=>{
+ await page.route("https://flor-de-loto-api-staging.isnielbh88.workers.dev/**",async route=>{
   const req=route.request(),url=new URL(req.url());
   if(url.pathname==="/owner/verify"){verifyCalls++;const body=req.postDataJSON();if(body.master_key!=="clave-qa-segura")return route.fulfill({status:401,contentType:"application/json",body:JSON.stringify({error_code:"MASTER_KEY_INVALID",error:"La clave maestra no coincide con la configurada en este entorno."})});return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({access_token:"master-session-qa",expires_at:"2099-01-01 00:00:00",user:{id:1,username:"owner-master",role:"master"}})})}
   if(url.pathname==="/owner/me")return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({user:{id:1,username:"owner-master",role:"master"},expires_at:"2099-01-01 00:00:00"})});
@@ -170,5 +170,5 @@ test("el pie integra la referencia de Portela Digital Solutions y enlaza la pág
  await page.addInitScript(()=>{window.FL_API_BASE="https://api.test"});
  await page.goto("/gestion/");
  await expect(page.locator("footer.footer")).toContainText("Portela Digital Solutions");
- await expect(page.locator("footer.footer-credit a")).toHaveAttribute("href","https://flor-de-loto-d0q.pages.dev/");
+ await expect(page.locator("footer.footer .footer-credit a")).toHaveAttribute("href","https://flor-de-loto-d0q.pages.dev/");
 });
