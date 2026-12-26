@@ -214,9 +214,9 @@ if(!session?.token||!API_BASE)throw Error("Inicia sesión con una cuenta de trab
 const r=await fetch(API_BASE+"/staff/workspace",{headers:{"Accept":"application/json","Authorization":"Bearer "+session.token}});
 const data=await r.json().catch(()=>({}));
 if(!r.ok)throw Error(data.error||"No se pudo cargar el espacio de trabajo.");
-const pendingOps=Array.isArray(state.pendingStaffOperations)?state.pendingStaffOperations:[],pending=pendingOps.length>0;
+const pendingOps=Array.isArray(state.pendingStaffOperations)?state.pendingStaffOperations:[],pending=pendingOps.length>0,pendingBatch=state.pendingStaffBatch||null;
 const localInventory=state.inventory,localOrders=state.workOrders;
-state={...EMPTY(),clients:Array.isArray(data.clients)?data.clients:[],services:Array.isArray(data.services)?data.services:[],appointments:Array.isArray(data.appointments)?data.appointments:[],inventory:pending?localInventory:(Array.isArray(data.inventory)?data.inventory:[]),workOrders:pending?localOrders:(Array.isArray(data.workOrders)?data.workOrders:[]),inventoryMovements:[],pendingStaffOperations:pendingOps,staffRevision:Number(data.revision||0),demo:false};
+state={...EMPTY(),clients:Array.isArray(data.clients)?data.clients:[],services:Array.isArray(data.services)?data.services:[],appointments:Array.isArray(data.appointments)?data.appointments:[],inventory:pending?localInventory:(Array.isArray(data.inventory)?data.inventory:[]),workOrders:pending?localOrders:(Array.isArray(data.workOrders)?data.workOrders:[]),inventoryMovements:[],pendingStaffOperations:pendingOps,pendingStaffBatch:pendingBatch,staffRevision:Number(data.revision||0),demo:false};
 await putRecord("state",state);updateStatus();return data;
 }
 async function syncStaffNow(){
