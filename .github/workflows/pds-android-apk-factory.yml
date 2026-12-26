@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/pds-android-apk-factory.yml"
+      - ".github/workflows/pds-android-signature-compatibility.yml"
       - "docs/PDS-ANDROID-APK-FACTORY.md"
       - "gestion/**"
   workflow_dispatch:
