@@ -460,7 +460,7 @@ async function handle(req, env) {
 
   if (path === "/users" && req.method === "POST") {
     const actor = await requireSession(req, env);
-    if (!actor || Number(actor.access_level) !== 3 || Number(actor.must_change_password) === 1)
+    if (!actor || ![0, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
       return reply(req, env, { error: "No tienes permiso para esta operación." }, 403);
     const body = await readBody(req);
     if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
