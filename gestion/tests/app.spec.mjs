@@ -149,3 +149,19 @@ test("el acceso maestro no permite duplicar la cuenta de propietaria",async({pag
  await expect(page.getByText(/La cuenta de propietaria ya está creada/)).toBeVisible();
  await expect(page.getByRole("button",{name:"Crear cuenta de propietaria"})).toHaveCount(0);
 });
+
+test("la inicialización muestra conflicto si otra sesión creó antes la propietaria",async({page})=>{
+ await page.addInitScript(()=>{window.FL_API_BASE="https://api.test";sessionStorage.setItem("fl_gestion_session",JSON.stringify({token:"master-race",master:true,user:{username:"owner-master",role:"master"},expires_at:"2099-01-01 00:00:00"}))});
+ await page.route("https://api.test/**",async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.pathname==="/owner/me")return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({user:{username:"owner-master",role:"master"},expires_at:"2099-01-01 00:00:00"})});
+  if(url.pathname==="/users"&&req.method()==="GET")return route.fulfill({status:200,contentType:"application/json",body:'{"users":[]}'});
+  if(url.pathname==="/users"&&req.method()==="POST")return route.fulfill({status:409,contentType:"application/json",body:JSON.stringify({error:"Ya existe una cuenta de propietaria. No se puede crear otra desde la inicialización."})});
+  return route.fulfill({status:404,contentType:"application/json",body:'{"error":"not found"}'});
+ });
+ await page.goto("/gestion/");
+ await page.locator("#master-owner-username").fill("propietaria-qa");
+ await page.getByRole("button",{name:"Crear cuenta de propietaria"}).click();
+ await expect(page.locator("#master-owner-result")).toContainText("Ya existe una cuenta de propietaria");
+ await expect(page.locator("#master-temporary-password")).toHaveCount(0);
+});
