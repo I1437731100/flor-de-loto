@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/android-offline-bundle-safety-2026-12-26
+      - fix/fl-android-launcher-icon-unified-2026-12-26
     paths:
       - "gestion/**"
       - ".github/workflows/fl-gestion-android-build.yml"
