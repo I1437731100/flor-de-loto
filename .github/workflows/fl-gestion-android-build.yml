@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/android-offline-bundle-safety-2026-12-26
+      - fix/fl-logo-oficial-android-2026-12-26
     paths:
       - "gestion/**"
       - ".github/workflows/fl-gestion-android-build.yml"
@@ -23,7 +24,7 @@ concurrency:
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: gestion
@@ -63,6 +64,9 @@ jobs:
       - name: Generate native Android project
         run: npx cap add android
 
+      - name: Generate official Flor de Loto launcher icons
+        run: node scripts/generate-android-icons.mjs
+
       - name: Sync Capacitor assets and plugins
         run: npx cap sync android
 
@@ -72,15 +76,16 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
 
-      - name: Record build provenance
-        if: always()
+      - name: Verify APK signature, alignment and package metadata
         run: |
-          printf "commit=%s\n" "$GITHUB_SHA" > android-build-info.txt
-          printf "branch=%s\n" "$GITHUB_REF_NAME" >> android-build-info.txt
-          printf "workflow_run=%s\n" "$GITHUB_RUN_ID" >> android-build-info.txt
-          printf "api_default=staging\n" >> android-build-info.txt
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | tee apk-badging.txt
+          grep -q "package: name='cu.flordeloto.gestion'" apk-badging.txt
+          grep -q "sdkVersion:'24'" apk-badging.txt
 
-      - name: Upload debug APK and dependency lock
+      - name: Upload verified APK before device smoke test
         if: success()
         uses: actions/upload-artifact@v4
         with:
@@ -88,6 +93,38 @@ jobs:
           path: |
             gestion/android/app/build/outputs/apk/debug/app-debug.apk
             gestion/package-lock.json
-            gestion/android-build-info.txt
           if-no-files-found: error
           retention-days: 14
+
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install and launch on Android 13 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          disable-linux-hw-accel: false
+          disable-animations: true
+          script: |
+            adb install -r gestion/android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell monkey -p cu.flordeloto.gestion 1
+            sleep 8
+            adb shell dumpsys package cu.flordeloto.gestion | grep -E "versionCode|versionName"
+            adb shell pidof cu.flordeloto.gestion
+
+      - name: Record build provenance
+        if: always()
+        run: |
+          printf "commit=%s\\n" "$GITHUB_SHA" > android-build-info.txt
+          printf "branch=%s\\n" "$GITHUB_REF_NAME" >> android-build-info.txt
+          printf "workflow_run=%s\\n" "$GITHUB_RUN_ID" >> android-build-info.txt
+          printf "api_default=staging\\n" >> android-build-info.txt
+

@@ -1,0 +1,9 @@
+import fs from "node:fs/promises";import path from "node:path";import sharp from "sharp";
+const root=path.resolve("android/app/src/main/res"),source=path.resolve("assets/fl-logo-oficial-android.svg"),background="#000000";
+const legacy={mdpi:48,hdpi:72,xhdpi:96,xxhdpi:144,xxxhdpi:192},adaptive={mdpi:108,hdpi:162,xhdpi:216,xxhdpi:324,xxxhdpi:432};
+await fs.access(source);const makeIcon=size=>sharp(source,{density:192}).resize(size,size,{fit:"contain",background}).png().toBuffer();
+const valuesDir=path.join(root,"values");await fs.mkdir(valuesDir,{recursive:true});await fs.writeFile(path.join(valuesDir,"ic_launcher_background.xml"),`<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">${background}</color></resources>\n`);
+for(const [density,size] of Object.entries(legacy)){const dir=path.join(root,`mipmap-${density}`);await fs.mkdir(dir,{recursive:true});const icon=await makeIcon(size);await fs.writeFile(path.join(dir,"ic_launcher.png"),icon);await fs.writeFile(path.join(dir,"ic_launcher_round.png"),icon);}
+for(const [density,size] of Object.entries(adaptive)){const dir=path.join(root,`mipmap-${density}`);await fs.mkdir(dir,{recursive:true});await fs.writeFile(path.join(dir,"ic_launcher_foreground.png"),await makeIcon(size));}
+const xml=`<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>\n`;
+const dir=path.join(root,"mipmap-anydpi-v26");await fs.mkdir(dir,{recursive:true});await fs.writeFile(path.join(dir,"ic_launcher.xml"),xml);await fs.writeFile(path.join(dir,"ic_launcher_round.xml"),xml);console.log("Official Flor de Loto launcher icons generated from SVG.");
