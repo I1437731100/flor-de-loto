@@ -207,14 +207,14 @@ async function findSession(req, env) {
   `).bind(hash).first();
 }
 
-async function createSession(userId, env) {
+async function createSession(userId, env, duration = `+${DAYS} days`) {
   const token = randomToken(32);
   const hash = await sha256(token);
   const id = randomToken(16);
 
   const expiration = await env.DB.prepare(`
     SELECT datetime('now', ?) AS expiration
-  `).bind(`+${DAYS} days`).first();
+  `).bind(duration).first();
 
   await env.DB.prepare(`
     INSERT INTO sessions (
@@ -616,7 +616,7 @@ async function handle(req, env) {
       }, 404);
     }
 
-    const session = await createSession(owner.id, env);
+    const session = await createSession(owner.id, env, "+30 minutes");
     await audit(env, owner.id, "owner.verify", "Acceso maestro verificado");
 
     return reply(req, env, {
@@ -688,6 +688,18 @@ async function handle(req, env) {
     if (!canCreateLevel(actor, level)) {
       return reply(req, env, { error: "No puedes crear ese nivel de acceso." }, 403);
     }
+
+    if (Number(actor.access_level) === 0 && level === 3) {
+      const existingOwner = await env.DB.prepare(`
+        SELECT id FROM users WHERE access_level = 3 LIMIT 1
+      `).first();
+      if (existingOwner) {
+        return reply(req, env, {
+          error: "Ya existe una cuenta de propietaria. No se puede crear otra desde la inicialización."
+        }, 409);
+      }
+    }
+
     if (await usernameOrEmailExists(env, username, email)) {
       return reply(req, env, {
         error: "El nombre de usuario o correo ya está registrado."
