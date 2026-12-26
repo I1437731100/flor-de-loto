@@ -6,8 +6,24 @@ const root = path.resolve("android/app/src/main/res");
 const source = path.resolve("assets/fl-lotus-android-source.png");
 const original = await fs.readFile(source);
 
-// The exact user-supplied artwork (including its white background) is the
-// single source of truth. Do not redraw, trace, recolor, or simplify it.
+// The 1024px user-approved artwork is the only source of truth.
+// Preserve its colors, lotus silhouette, gradient and three sparkles.
+// A controlled 1.16x center zoom removes excessive white margin while
+// keeping the complete artwork inside the adaptive-icon safe area.
+async function renderLauncherIcon(size) {
+  const zoomedSize = Math.round(size * 1.16);
+  const offset = Math.floor((zoomedSize - size) / 2);
+  const zoomed = await sharp(original)
+    .resize(zoomedSize, zoomedSize, { fit: "contain", background: "#ffffff" })
+    .png()
+    .toBuffer();
+
+  return sharp(zoomed)
+    .extract({ left: offset, top: offset, width: size, height: size })
+    .png()
+    .toBuffer();
+}
+
 const legacy = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
 const adaptive = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 };
 
@@ -20,7 +36,7 @@ await fs.writeFile(
 for (const [density, size] of Object.entries(legacy)) {
   const dir = path.join(root, `mipmap-${density}`);
   await fs.mkdir(dir, { recursive: true });
-  const icon = await sharp(original).resize(size, size, { fit: "contain", background: "#ffffff" }).png().toBuffer();
+  const icon = await renderLauncherIcon(size);
   await fs.writeFile(path.join(dir, "ic_launcher.png"), icon);
   await fs.writeFile(path.join(dir, "ic_launcher_round.png"), icon);
 }
@@ -28,9 +44,7 @@ for (const [density, size] of Object.entries(legacy)) {
 for (const [density, size] of Object.entries(adaptive)) {
   const dir = path.join(root, `mipmap-${density}`);
   await fs.mkdir(dir, { recursive: true });
-  const foreground = await sharp(original)
-    .resize(size, size, { fit: "contain", background: "#ffffff" })
-    .png().toBuffer();
+  const foreground = await renderLauncherIcon(size);
   await fs.writeFile(path.join(dir, "ic_launcher_foreground.png"), foreground);
 }
 
@@ -45,4 +59,4 @@ await fs.mkdir(adaptiveDir, { recursive: true });
 await fs.writeFile(path.join(adaptiveDir, "ic_launcher.xml"), adaptiveXml);
 await fs.writeFile(path.join(adaptiveDir, "ic_launcher_round.xml"), adaptiveXml);
 
-console.log("Launcher icons generated directly from assets/fl-lotus-android-source.png.");
+console.log("Launcher icons generated from the 1024px approved FL lotus artwork; 1.16x safe-area zoom applied.");
