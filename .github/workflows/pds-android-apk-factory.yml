@@ -1,6 +1,11 @@
 name: PDS Android APK Factory (controlled pilot)
 
 on:
+  pull_request:
+    paths:
+      - ".github/workflows/pds-android-apk-factory.yml"
+      - "docs/PDS-ANDROID-APK-FACTORY.md"
+      - "gestion/**"
   workflow_dispatch:
     inputs:
       product:
@@ -30,9 +35,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  workflow-lint:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate workflow syntax
+        uses: rhysd/actionlint@v1
+
   build:
     name: Build ${{ inputs.product }} / ${{ inputs.build_mode }}
-    if: github.ref == 'refs/heads/factory/android-apk-safe-pipeline-2026-12-26'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/factory/android-apk-safe-pipeline-2026-12-26'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     defaults:
