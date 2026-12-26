@@ -6,12 +6,13 @@
 
 ## 1. Antecedentes que no deben repetirse
 
-1. **Integración offline-first anterior (PR #5):** GitHub informó `mergeable=false` y `mergeable_state=dirty`. No se debía fusionar sin resolver conflictos y repetir pruebas.
-2. **CI apuntando a una ruta inexistente:** el job web intentó ejecutar `npm install` en `gestion/`, carpeta ausente en el checkout evaluado. Playwright y las simulaciones no llegaron a ejecutarse. Un job que no ejecuta pruebas no equivale a una prueba aprobada.
-3. **Divergencia entre entornos:** producción y staging D1 tienen tablas y estructuras distintas. Staging no es una copia estructural fiable de producción.
-4. **Fuente desplegada no consolidada:** la fuente del Worker no estaba alineada con la rama principal. No se puede reconstruir o sustituir un Worker sin identificar primero la versión exacta desplegada y sus bindings.
-5. **Falsa señal de éxito parcial:** en PR #7, Pages generó una vista previa, pero el build/deploy del Worker falló y quedó como `Not deployed`. El log de Cloudflare confirmó que `npx wrangler preview` falló porque la configuración efectiva de Wrangler no contenía el bloque `previews`. El éxito de Pages no valida el Worker ni la aplicación completa. No añadir ese bloque a una ubicación supuesta: primero identificar la configuración efectiva y su ruta.
-6. **Riesgo histórico de Git:** retirar un recurso de la rama actual no elimina necesariamente copias sensibles del historial. No subir datos reales, credenciales, fotos privadas ni exportaciones de clientas al repositorio.
+1. **CITY MÓVIL — intento anterior de APK (fracaso documentado por el usuario):** se preparó código Capacitor/React y un workflow Android, pero el resultado quedó como ZIP dentro de un repositorio público que no correspondía. No existía APK compilada, instalación ni pruebas. El workflow estaba dentro del ZIP y no en `.github/workflows` de la raíz; faltaba `package-lock.json`; y no había autenticación, API, sincronización ni repositorio independiente. **Lección:** un ZIP de fuentes no es una APK, un workflow archivado no es CI activo y una interfaz sin backend/autenticación/sincronización no es una aplicación operativa.
+2. **Integración offline-first anterior de Flor de Loto (PR #5):** GitHub informó `mergeable=false` y `mergeable_state=dirty`. No se debía fusionar sin resolver conflictos y repetir pruebas.
+3. **CI apuntando a una ruta inexistente:** el job web intentó ejecutar `npm install` en `gestion/`, carpeta ausente en el checkout evaluado. Playwright y las simulaciones no llegaron a ejecutarse. Un job que no ejecuta pruebas no equivale a una prueba aprobada.
+4. **Divergencia entre entornos:** producción y staging D1 tienen tablas y estructuras distintas. Staging no es una copia estructural fiable de producción.
+5. **Fuente desplegada no consolidada:** la fuente del Worker no estaba alineada con la rama principal. No se puede reconstruir o sustituir un Worker sin identificar primero la versión exacta desplegada y sus bindings.
+6. **Falsa señal de éxito parcial:** en PR #7, Pages generó una vista previa, pero el build/deploy del Worker falló y quedó como `Not deployed`. El log de Cloudflare confirmó que `npx wrangler preview` falló porque la configuración efectiva de Wrangler no contenía el bloque `previews`. El éxito de Pages no valida el Worker ni la aplicación completa. No añadir ese bloque a una ubicación supuesta: primero identificar la configuración efectiva y su ruta.
+7. **Riesgo histórico de Git:** retirar un recurso de la rama actual no elimina necesariamente copias sensibles del historial. No subir datos reales, credenciales, fotos privadas ni exportaciones de clientas al repositorio.
 
 ## 2. Regla principal: conservar antes de reorganizar
 
@@ -72,7 +73,30 @@
 - Comparar commit previsto con commit realmente desplegado; ejecutar smoke tests posteriores.
 - Requiere aceptación explícita antes de producción, migraciones, cambios de secretos/bindings o publicación de instaladores.
 
-## 4. Matriz de evidencia: cómo informar el estado
+## 4. Condiciones mínimas para considerar entregado un producto
+
+### FL Gestión APK
+- Proyecto Android real con manifiesto, dependencias fijadas y lockfile reproducible.
+- Workflow CI activo ubicado en `.github/workflows/` en la raíz del repositorio, nunca dentro de un ZIP.
+- APK Debug compilada como artefacto descargable; instalarla en un dispositivo Android físico y registrar versión/commit.
+- Probar arranque, login, permisos, persistencia tras cierre forzado y reinicio, cámara cuando aplique, modo avión, recuperación de cola al reconectar, duplicados/conflictos y restauración.
+- Mostrar claramente estados: guardado local, pendiente de sincronizar, aceptado por servidor, rechazado/conflicto.
+- Sin autenticación, API y sincronización verificadas, no se acepta como aplicación de gestión real.
+
+### FL Dirección EXE
+- Proyecto Windows real con dependencias fijadas y proceso reproducible de compilación.
+- EXE/instalador generado como artefacto CI desde la raíz correcta del repositorio.
+- Instalar y ejecutar en Windows; verificar login de propietaria, permisos, base local, persistencia tras reinicio, modo sin Internet, backup/restauración y sincronización.
+- No declarar terminado por existir un scaffold Tauri, código fuente o ZIP.
+
+### Repositorio y entrega
+- Confirmar repositorio de destino, visibilidad y estructura antes de publicar código.
+- Los workflows deben residir en `.github/workflows/` en el nivel raíz reconocido por GitHub Actions.
+- Incluir lockfile compatible con el gestor de paquetes y probar instalación reproducible desde checkout limpio.
+- No entregar solo un ZIP de fuentes ni guardar el único workflow dentro del ZIP.
+- El repositorio debe contener el código fuente trazable; los ZIP/APK/EXE son artefactos de salida, no sustitutos del proyecto fuente.
+
+## 5. Matriz de evidencia: cómo informar el estado
 
 Usar solo estos estados:
 - **Aprobado:** prueba ejecutada, resultado registrado y criterio cumplido.
@@ -83,7 +107,7 @@ Usar solo estos estados:
 
 Nunca usar “terminado”, “funciona”, “seguro”, “offline” o “sincronizado” basándose solo en existencia de código, documentación, interfaz, build parcial o preview.
 
-## 5. Orden de trabajo seguro para esta transición
+## 6. Orden de trabajo seguro para esta transición
 
 1. Cerrar la evaluación del PR #7: el log de Cloudflare identifica el requisito `previews` ausente en la configuración efectiva de Wrangler. Determinar la ubicación/configuración real antes de corregirlo; no tocar producción ni repetir deploys a ciegas.
 2. Separar los workflows: `flor-de-loto-checks.yml` queda dedicado a validación estática del Worker/SQLite; los tests de Gestión se ejecutan desde su workflow específico cuando hay código `gestion/` presente.
@@ -94,7 +118,7 @@ Nunca usar “terminado”, “funciona”, “seguro”, “offline” o “sin
 7. Probar persistencia offline, sincronización, conflictos, permisos y restauración antes de ampliar módulos.
 8. Solo después ampliar al mes simulado y solicitar aceptación para cualquier paso que afecte producción.
 
-## 6. Límites de autorización
+## 7. Límites de autorización
 
 Esta política no concede permiso para fusionar PR, cambiar la rama base, modificar `main`, desplegar, cambiar DNS/Pages/Workers, editar secretos o bindings, ejecutar DDL/migraciones, escribir datos reales, purgar historial Git ni publicar APK/EXE. Cada acción de impacto requiere autorización explícita independiente.
 
