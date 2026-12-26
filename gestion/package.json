@@ -11,15 +11,16 @@
     "android:debug": "cd android && ./gradlew assembleDebug",
     "prepare:web": "node scripts/prepare-web.mjs",
     "test:bundle": "npm run prepare:web && node scripts/test-bundle.mjs",
-    "test:api": "node scripts/test-api.mjs"
+    "test:api": "node scripts/test-api.mjs",
+    "android:ci": "npm run prepare:web && npx cap add android && npx cap sync android && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
-    "@capacitor/android": "^8.0.0",
-    "@capacitor/core": "^8.0.0"
+    "@capacitor/android": "8.0.0",
+    "@capacitor/core": "8.0.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.0.0",
-    "@playwright/test": "^1.58.0",
-    "sharp": "^0.34.5"
+    "@capacitor/cli": "8.0.0",
+    "@playwright/test": "1.58.0",
+    "sharp": "0.34.5"
   }
 }
