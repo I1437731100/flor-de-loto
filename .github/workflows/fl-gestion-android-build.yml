@@ -24,7 +24,7 @@ concurrency:
 jobs:
   build-debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: gestion
@@ -85,6 +85,17 @@ jobs:
           grep -q "package: name='cu.flordeloto.gestion'" apk-badging.txt
           grep -q "sdkVersion:'24'" apk-badging.txt
 
+      - name: Upload verified APK before device smoke test
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fl-gestion-debug-${{ github.sha }}
+          path: |
+            gestion/android/app/build/outputs/apk/debug/app-debug.apk
+            gestion/package-lock.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install and launch on Android 13 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -92,6 +103,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 1200
+          disable-animations: true
           script: |
             adb install -r gestion/android/app/build/outputs/apk/debug/app-debug.apk
             adb shell monkey -p cu.flordeloto.gestion 1
@@ -107,14 +120,3 @@ jobs:
           printf "workflow_run=%s\\n" "$GITHUB_RUN_ID" >> android-build-info.txt
           printf "api_default=staging\\n" >> android-build-info.txt
 
-      - name: Upload debug APK and dependency lock
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fl-gestion-debug-${{ github.sha }}
-          path: |
-            gestion/android/app/build/outputs/apk/debug/app-debug.apk
-            gestion/package-lock.json
-            gestion/android-build-info.txt
-          if-no-files-found: error
-          retention-days: 14
