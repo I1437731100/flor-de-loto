@@ -32,8 +32,10 @@ jobs:
       - name: Run D1-compatible SQLite smoke tests
         run: python3 scripts/test-worker-sqlite.py
 
+  # Only run browser/business tests when this checkout actually contains the app.
+  # A skipped job remains untested; it is not an approval signal.
   fl-gestion-web-tests:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && hashFiles('gestion/package.json') != ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -65,8 +67,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # Android packaging is applicable only when the Gestión app source is present.
   fl-gestion-android-debug:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && hashFiles('gestion/package.json') != ''
     needs: fl-gestion-web-tests
     runs-on: ubuntu-latest
     steps:
