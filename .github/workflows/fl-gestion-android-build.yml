@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/android-offline-bundle-safety-2026-12-26
+      - fix/fl-gestion-persistent-signing-2026-12-26
     paths:
       - "gestion/**"
       - ".github/workflows/fl-gestion-android-build.yml"
@@ -71,6 +72,35 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
+
+      - name: Sign APK with persistent release key (when configured)
+        if: ${{ secrets.FL_ANDROID_KEYSTORE_BASE64 != '' && secrets.FL_ANDROID_KEYSTORE_PASSWORD != '' && secrets.FL_ANDROID_KEY_ALIAS != '' && secrets.FL_ANDROID_KEY_PASSWORD != '' }}
+        env:
+          FL_ANDROID_KEYSTORE_BASE64: ${{ secrets.FL_ANDROID_KEYSTORE_BASE64 }}
+          FL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FL_ANDROID_KEYSTORE_PASSWORD }}
+          FL_ANDROID_KEY_ALIAS: ${{ secrets.FL_ANDROID_KEY_ALIAS }}
+          FL_ANDROID_KEY_PASSWORD: ${{ secrets.FL_ANDROID_KEY_PASSWORD }}
+        run: |
+          set +x
+          KEYSTORE_PATH="$RUNNER_TEMP/fl-gestion-release.jks"
+          printf '%s' "$FL_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          SIGNED_APK="$RUNNER_TEMP/fl-gestion-signed.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$FL_ANDROID_KEY_ALIAS" \
+            --ks-pass env:FL_ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:FL_ANDROID_KEY_PASSWORD \
+            --out "$SIGNED_APK" "$APK"
+          mv "$SIGNED_APK" "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          rm -f "$KEYSTORE_PATH"
+
+      - name: Verify final APK signature
+        if: success()
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Record build provenance
         if: always()
