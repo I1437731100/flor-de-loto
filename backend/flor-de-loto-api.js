@@ -597,11 +597,18 @@ async function handle(req, env) {
     const body = await readBody(req);
     if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
 
-    if (
-      !env.OWNER_MASTER_KEY ||
-      !safeEqual(body.master_key, env.OWNER_MASTER_KEY)
-    ) {
-      return reply(req, env, { error: "Clave maestra incorrecta." }, 401);
+    if (!env.OWNER_MASTER_KEY) {
+      return reply(req, env, {
+        error_code: "MASTER_KEY_NOT_CONFIGURED",
+        error: "La clave maestra no está configurada en este entorno."
+      }, 503);
+    }
+
+    if (!safeEqual(body.master_key, env.OWNER_MASTER_KEY)) {
+      return reply(req, env, {
+        error_code: "MASTER_KEY_INVALID",
+        error: "La clave maestra no coincide con la configurada en este entorno."
+      }, 401);
     }
 
     const owner = await env.DB.prepare(`
