@@ -67,7 +67,7 @@ button.disabled=true;out.textContent="Verificando…";
 try{
 const r=await fetch(API_BASE+"/owner/verify",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({master_key:masterKey})});
 const data=await r.json().catch(()=>({}));
-if(!r.ok){if(data.error_code==="MASTER_KEY_NOT_CONFIGURED")throw Error("OWNER_MASTER_KEY no está configurada en el entorno "+API_ENVIRONMENT+".");if(data.error_code==="MASTER_KEY_INVALID")throw Error("La clave no coincide con OWNER_MASTER_KEY del entorno "+API_ENVIRONMENT+". Comprueba que no sea OWNER_BOOTSTRAP_KEY ni la clave de otro entorno.");throw Error(data.error||"No se pudo verificar la clave.");}
+if(!r.ok){if(data.error_code==="MASTER_KEY_NOT_CONFIGURED")throw Error("OWNER_MASTER_KEY no está configurada en el entorno "+API_ENVIRONMENT+".");if(data.error_code==="MASTER_KEY_INVALID"||r.status===401)throw Error("El servidor rechazó la clave para "+API_ENVIRONMENT+". Comprueba que uses OWNER_MASTER_KEY de este entorno, no OWNER_BOOTSTRAP_KEY ni la clave del otro entorno.");throw Error(data.error||"No se pudo verificar la clave.");}
 if(!data.access_token||data.user?.role!=="master")throw Error("El servidor no devolvió una sesión maestra válida.");
 session={token:data.access_token,user:data.user,expires_at:data.expires_at,master:true};
 sessionStorage.setItem("fl_gestion_session",JSON.stringify(session));
