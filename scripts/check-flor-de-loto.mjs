@@ -38,6 +38,9 @@ assert.ok(html.includes("no representan trabajos realizados por el salón"), "Il
 assert.ok(!html.includes('id="fl-vip-app"') && !html.includes("fl-vip-demo-form"), "Non-operational VIP mockup and disabled registration form must not be shipped");
 assert.ok(html.includes("El programa de fidelidad está en preparación"), "Non-operational loyalty program must be described honestly");
 assert.ok(!html.includes("Al completar diez") && !html.includes("indolora y apta para todo tipo de piel"), "Unverified loyalty and treatment outcome claims must not be published");
+assert.ok(!html.includes("Atelier"), "The obsolete Atelier label must not appear in the public page");
+assert.ok(!html.includes("mejorar la circulación"), "Unverified therapeutic massage claims must not be published");
+assert.ok(html.includes("Área privada en preparación"), "VIP section must be clearly marked as non-operational");
 assert.ok(!html.includes('class="nav-cta nav-account"'), "Public navigation must not open a non-operational VIP login");
 assert.ok(!html.includes('href="https://instagram.com"'), "Social image placeholders must not link to the generic Instagram homepage");
 
