@@ -35,5 +35,10 @@ assert.ok(!html.includes('id="fl-management-modal"'), "Public website must not e
 assert.ok(!html.includes("Yanet R.") && !html.includes("María L.") && !html.includes("Daniela P."), "Unverified testimonials must not be published");
 assert.ok(html.includes("Próximamente"), "Non-operational VIP area must be labelled as coming soon");
 assert.ok(html.includes("no representan trabajos realizados por el salón"), "Illustrative gallery images must be clearly labelled as references");
+assert.ok(!html.includes('id="fl-vip-app"') && !html.includes("fl-vip-demo-form"), "Non-operational VIP mockup and disabled registration form must not be shipped");
+assert.ok(html.includes("El programa de fidelidad está en preparación"), "Non-operational loyalty program must be described honestly");
+assert.ok(!html.includes("Al completar diez") && !html.includes("indolora y apta para todo tipo de piel"), "Unverified loyalty and treatment outcome claims must not be published");
+assert.ok(!html.includes('class="nav-cta nav-account"'), "Public navigation must not open a non-operational VIP login");
+assert.ok(!html.includes('href="https://instagram.com"'), "Social image placeholders must not link to the generic Instagram homepage");
 
 console.log(`PASS: Worker syntax; ${scripts.length} inline scripts; ${routes.length} API routes; catalog, booking and rate-limit guards.`);
