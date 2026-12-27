@@ -5,6 +5,7 @@ on:
     branches:
       - fix/android-offline-bundle-safety-2026-12-26
       - fix/fl-logo-oficial-android-2026-12-26
+      - fix/adaptive-icon-order-2026-12-27
     paths:
       - "gestion/**"
       - ".github/workflows/fl-gestion-android-build.yml"
@@ -64,11 +65,25 @@ jobs:
       - name: Generate native Android project
         run: npx cap add android
 
-      - name: Generate official Flor de Loto launcher icons
-        run: node scripts/generate-android-icons.mjs
-
       - name: Sync Capacitor assets and plugins
         run: npx cap sync android
+
+      - name: Generate official Flor de Loto launcher icons after Capacitor sync
+        run: |
+          node scripts/generate-android-icons.mjs
+          ICON_RES="android/app/src/main/res"
+          test -s "$ICON_RES/mipmap-anydpi-v26/ic_launcher.xml"
+          test -s "$ICON_RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          test -s "$ICON_RES/mipmap-xxxhdpi/ic_launcher.png"
+          test -s "$ICON_RES/mipmap-xxxhdpi/ic_launcher_foreground.png"
+          grep -Fq '@mipmap/ic_launcher_foreground' "$ICON_RES/mipmap-anydpi-v26/ic_launcher.xml"
+          grep -Fq '@color/ic_launcher_background' "$ICON_RES/mipmap-anydpi-v26/ic_launcher.xml"
+          grep -Fq '@mipmap/ic_launcher_foreground' "$ICON_RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+          if grep -Fq '@drawable/ic_launcher_foreground' "$ICON_RES/mipmap-anydpi-v26/ic_launcher.xml"; then
+            echo "ERROR: adaptive launcher still points to the Capacitor default foreground."
+            exit 1
+          fi
+          echo "PASS: adaptive launcher references the generated Flor de Loto foreground."
 
       - name: Build debug APK
         run: |
@@ -127,4 +142,3 @@ jobs:
           printf "branch=%s\\n" "$GITHUB_REF_NAME" >> android-build-info.txt
           printf "workflow_run=%s\\n" "$GITHUB_RUN_ID" >> android-build-info.txt
           printf "api_default=staging\\n" >> android-build-info.txt
-
