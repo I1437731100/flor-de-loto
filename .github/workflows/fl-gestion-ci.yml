@@ -67,7 +67,7 @@ jobs:
             cd gestion
             npm install
             npm audit --json > /tmp/fl-gestion-npm-audit.json || true
-            node -e 'const a=require("/tmp/fl-gestion-npm-audit.json"); console.log("NPM_AUDIT_SUMMARY", JSON.stringify(a.metadata?.vulnerabilities || {}));'
+            node -e 'const a=require("/tmp/fl-gestion-npm-audit.json"); console.log("NPM_AUDIT_SUMMARY", JSON.stringify(a.metadata?.vulnerabilities || {})); console.log("NPM_AUDIT_DETAILS", JSON.stringify(a.vulnerabilities || {}));'
             npm audit --omit=dev --audit-level=high
             npx playwright install --with-deps chromium
             npm test
