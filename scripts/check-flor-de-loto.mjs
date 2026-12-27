@@ -29,4 +29,11 @@ assert.ok(worker.includes('path === "/owner/verify"'), "Master verification rout
 assert.ok(html.includes("x.bookable !== false"), "Public booking selector must hide non-bookable services");
 assert.ok(!worker.includes("c.slug"), "Catalog query references a column not present in the checked D1 schema");
 
+assert.ok(html.includes("<title>Flor de Loto · Salón de belleza</title>"), "Public title must use the approved business name");
+assert.ok(!html.includes('id="fl-management-open"'), "Public website must not expose a management entry point");
+assert.ok(!html.includes('id="fl-management-modal"'), "Public website must not embed the management panel");
+assert.ok(!html.includes("Yanet R.") && !html.includes("María L.") && !html.includes("Daniela P."), "Unverified testimonials must not be published");
+assert.ok(html.includes("Próximamente"), "Non-operational VIP area must be labelled as coming soon");
+assert.ok(html.includes("no representan trabajos realizados por el salón"), "Illustrative gallery images must be clearly labelled as references");
+
 console.log(`PASS: Worker syntax; ${scripts.length} inline scripts; ${routes.length} API routes; catalog, booking and rate-limit guards.`);
