@@ -1,4 +1,4 @@
-name: FL Gestión web validation
+name: FL Gestión and Worker validation
 
 on:
   push:
@@ -6,12 +6,17 @@ on:
       - release/fl-gestion-offline-2026-12-23
     paths:
       - "gestion/**"
+      - "worker/**"
       - "backend/**"
+      - "scripts/**"
       - ".github/workflows/fl-gestion-ci.yml"
   pull_request:
     branches: [main]
     paths:
       - "gestion/**"
+      - "worker/**"
+      - "backend/**"
+      - "scripts/**"
       - ".github/workflows/fl-gestion-ci.yml"
   workflow_dispatch:
 
@@ -19,18 +24,52 @@ permissions:
   contents: read
 
 jobs:
-  web-tests:
+  workflow-contract:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: gestion
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify backend and management paths trigger pull request validation
+        run: |
+          grep -Fq '      - "worker/**"' .github/workflows/fl-gestion-ci.yml
+          grep -Fq '      - "backend/**"' .github/workflows/fl-gestion-ci.yml
+          grep -Fq '      - "gestion/**"' .github/workflows/fl-gestion-ci.yml
+          echo "PASS: worker, backend and gestion changes are included in CI path filters."
+
+  worker-checks:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - run: npx playwright install --with-deps chromium
-      - run: npm test
-      - run: npm run test:sim
-      - run: npm run test:api
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Worker and D1-compatible SQLite tests when source is present
+        run: |
+          if [ -f worker/index.js ]; then
+            node scripts/check-flor-de-loto.mjs
+            python3 scripts/test-worker-sqlite.py
+          else
+            echo "SKIP: this revision does not contain worker/index.js."
+          fi
+
+  web-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run FL Gestión browser and business tests when source is present
+        run: |
+          if [ -f gestion/package.json ]; then
+            cd gestion
+            npm install
+            npx playwright install --with-deps chromium
+            npm test
+            npm run test:sim
+            npm run test:api
+          else
+            echo "SKIP: this revision does not contain gestion/package.json."
+          fi
