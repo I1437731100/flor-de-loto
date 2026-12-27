@@ -1,4 +1,4 @@
-name: FL Gestión web and API validation
+name: FL Gestión web and staging API validation
 
 on:
   push:
@@ -7,12 +7,15 @@ on:
     paths:
       - "gestion/**"
       - "backend/**"
+      - "worker/**"
       - ".github/workflows/fl-gestion-ci.yml"
   pull_request:
-    branches: [main]
+    branches:
+      - release/fl-gestion-offline-2026-12-23
     paths:
       - "gestion/**"
       - "backend/**"
+      - "worker/**"
       - ".github/workflows/fl-gestion-ci.yml"
   workflow_dispatch:
 
@@ -20,6 +23,17 @@ permissions:
   contents: read
 
 jobs:
+  workflow-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify backend and Worker changes trigger pull request validation
+        run: |
+          grep -Fq '      - "worker/**"' .github/workflows/fl-gestion-ci.yml
+          grep -Fq '      - "backend/**"' .github/workflows/fl-gestion-ci.yml
+          grep -Fq '      - "gestion/**"' .github/workflows/fl-gestion-ci.yml
+          echo "PASS: gestion, backend and worker changes are included in CI path filters."
+
   web-tests:
     runs-on: ubuntu-latest
     defaults:
@@ -30,8 +44,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - run: npx playwright install --with-deps chromium
-      - run: npm test
-      - run: npm run test:sim
-      - run: npm run test:api
+      - name: Install dependencies
+        run: npm install --no-package-lock
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser tests
+        run: npm test
+      - name: Run offline and business simulations
+        run: npm run test:sim
+      - name: Run staging API integration tests
+        run: npm run test:api
