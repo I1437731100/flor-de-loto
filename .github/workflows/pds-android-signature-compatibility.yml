@@ -153,7 +153,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             APK_DIR="$RUNNER_TEMP/pds-signature-fixtures"
             PACKAGE="cu.flordeloto.gestion"
             adb install "$APK_DIR/version-1-key-a.apk"
