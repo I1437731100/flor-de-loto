@@ -9,6 +9,7 @@ on:
       - "worker/**"
       - "backend/**"
       - "scripts/**"
+      - "index.html"
       - ".github/workflows/fl-gestion-ci.yml"
   pull_request:
     branches: [main]
@@ -17,6 +18,7 @@ on:
       - "worker/**"
       - "backend/**"
       - "scripts/**"
+      - "index.html"
       - ".github/workflows/fl-gestion-ci.yml"
   workflow_dispatch:
 
