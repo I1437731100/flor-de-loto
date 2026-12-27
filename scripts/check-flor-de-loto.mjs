@@ -1,0 +1,32 @@
+import fs from "node:fs";
+import assert from "node:assert/strict";
+
+const worker = fs.readFileSync("worker/index.js", "utf8");
+const html = fs.readFileSync("index.html", "utf8");
+
+// Parse the Worker as a module-shaped function body without executing it.
+assert.doesNotThrow(() => new Function(worker.replace("export default {", "return {")));
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+assert.ok(scripts.length > 0, "No inline scripts were found");
+scripts.forEach((match, index) => {
+  assert.doesNotThrow(() => new Function(match[1]), `Inline script ${index + 1} has a syntax error`);
+});
+
+const routes = [
+  "/health", "/management/services", "/management/state",
+  "/auth/login", "/auth/me", "/auth/change-password", "/auth/logout",
+  "/owner/bootstrap", "/owner/verify", "/owner/me", "/users",
+  "/public/services", "/public/site", "/public/gallery", "/public/booking-requests"
+];
+for (const route of routes) assert.ok(worker.includes(`path === "${route}"`), `Missing route: ${route}`);
+
+assert.ok(worker.includes("c.active = 1 AND c.published = 1"), "Public services must require active and published catalog rows");
+assert.ok(worker.includes("c.bookable = 1"), "Booking endpoint must require bookable catalog rows");
+assert.ok(worker.includes("serviceOverride?.active === false"), "Booking must respect management deactivation overrides");
+assert.ok(worker.includes("async function rateLimit"), "Rate limiter helper missing");
+assert.ok(worker.includes("RETURNING request_count, window_started_at"), "Rate limiter must use atomic upsert");
+assert.ok(worker.includes('path === "/owner/verify"'), "Master verification route missing");
+assert.ok(html.includes("x.bookable !== false"), "Public booking selector must hide non-bookable services");
+assert.ok(!worker.includes("c.slug"), "Catalog query references a column not present in the checked D1 schema");
+
+console.log(`PASS: Worker syntax; ${scripts.length} inline scripts; ${routes.length} API routes; catalog, booking and rate-limit guards.`);
