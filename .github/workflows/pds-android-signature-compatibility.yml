@@ -129,6 +129,18 @@ jobs:
           sha256sum "$APK_DIR"/*.apk > "$APK_DIR/SHA256SUMS"
           printf 'Different temporary signer certificates confirmed.\\n' > "$APK_DIR/signature-test-input.txt"
 
+      - name: Grant runner access to KVM for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            test -r /dev/kvm && test -w /dev/kvm
+          else
+            echo "KVM device is unavailable on this runner."
+            exit 1
+          fi
+
       - name: Install, update with same signer, and reject different signer
         timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
