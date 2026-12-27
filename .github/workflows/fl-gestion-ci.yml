@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "gestion/**"
+      - "backend/**"
       - ".github/workflows/fl-gestion-ci.yml"
   workflow_dispatch:
 
