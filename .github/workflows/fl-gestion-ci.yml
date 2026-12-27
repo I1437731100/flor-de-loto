@@ -66,10 +66,17 @@ jobs:
           if [ -f gestion/package.json ]; then
             cd gestion
             npm install
+            npm audit --json > /tmp/fl-gestion-npm-audit.json || true
+            node -e 'const a=require("/tmp/fl-gestion-npm-audit.json"); console.log("NPM_AUDIT_SUMMARY", JSON.stringify(a.metadata?.vulnerabilities || {})); console.log("NPM_AUDIT_DETAILS", JSON.stringify(a.vulnerabilities || {}));'
+            npm audit --omit=dev --audit-level=high
             npx playwright install --with-deps chromium
             npm test
             npm run test:sim
-            npm run test:api
+            if npm run | grep -q "test:api"; then
+              npm run test:api
+            else
+              echo "SKIP: no test:api script is defined; API contract checks run in the Worker job."
+            fi
           else
             echo "SKIP: this revision does not contain gestion/package.json."
           fi
