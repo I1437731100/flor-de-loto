@@ -35,7 +35,7 @@ CREATE TABLE fl_services_catalog (
 """)
 
 # Apply the additive production reconciliation against the pre-migration schema.
-migration = Path("worker/migrations/0006_booking_request_idempotency.sql").read_text(encoding="utf-8")
+migration = Path("worker/migrations/20261228_production_schema_reconciliation.sql").read_text(encoding="utf-8")
 db.executescript(migration)
 booking_columns = {row[1] for row in db.execute("PRAGMA table_info(booking_requests)")}
 assert "client_request_id" in booking_columns
