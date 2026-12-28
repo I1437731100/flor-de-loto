@@ -44,7 +44,12 @@ jobs:
 
       - name: Install Capacitor dependencies
         working-directory: mobile/${{ matrix.app }}
-        run: npm install --no-audit --no-fund
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
 
       - name: Prepare web bundle
         run: node mobile/prepare.mjs --app=${{ matrix.app }}
@@ -52,7 +57,10 @@ jobs:
       - name: Verify staging-only API target
         working-directory: mobile/${{ matrix.app }}
         run: |
-          test -f www/api-config.js
+          set -euo pipefail
+          test -s www/index.html
+          test -s www/app.js
+          test -s www/api-config.js
           grep -Fq 'https://flor-de-loto-api-staging.isnielbh88.workers.dev' www/api-config.js
           if grep -Fq 'https://flor-de-loto-api.isnielbh88.workers.dev' www/api-config.js; then
             echo "ERROR: production API target detected in QA APK."
@@ -73,30 +81,43 @@ jobs:
 
       - name: Build debug APK
         working-directory: mobile/${{ matrix.app }}/android
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon clean assembleDebug
 
-      - name: Record build provenance
+      - name: Validate and export standalone APK
         shell: bash
         run: |
+          set -euo pipefail
           apk="mobile/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$apk"
-          digest="$(sha256sum "$apk" | cut -d ' ' -f 1)"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk")"
+          expected="cu.flordeloto.${{ matrix.app }}"
+          echo "$badging" | grep -Fq "package: name='$expected'"
+          mkdir -p "dist/${{ matrix.app }}"
+          output="dist/${{ matrix.app }}/Flor-de-Loto-${{ matrix.app }}-QA.apk"
+          cp "$apk" "$output"
+          digest="$(sha256sum "$output" | cut -d ' ' -f 1)"
           {
             echo "application=Flor de Loto ${{ matrix.app }}"
-            echo "application_id=cu.flordeloto.${{ matrix.app }}"
+            echo "application_id=$expected"
             echo "source_commit=${GITHUB_SHA}"
             echo "api_base=${FL_API_BASE}"
             echo "build_type=debug"
-            echo "apk_sha256=${digest}"
-          } > "mobile/${{ matrix.app }}/build-info.txt"
+            echo "zipalign=verified"
+            echo "apk_signature=verified"
+            echo "apk_sha256=$digest"
+          } > "dist/${{ matrix.app }}/build-info.txt"
+          printf '%s  %s\n' "$digest" "$(basename "$output")" > "dist/${{ matrix.app }}/SHA256SUMS"
 
-      - name: Upload APK, lockfile and provenance
+      - name: Upload standalone APK and provenance
         uses: actions/upload-artifact@v4
         with:
-          name: Flor-de-Loto-${{ matrix.app }}-debug
+          name: Flor-de-Loto-${{ matrix.app }}-QA-${{ github.sha }}
           path: |
-            mobile/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk
+            dist/${{ matrix.app }}/*
             mobile/${{ matrix.app }}/package-lock.json
-            mobile/${{ matrix.app }}/build-info.txt
           if-no-files-found: error
           retention-days: 14
