@@ -53,3 +53,19 @@ La consolidación documental y el dictamen de alcance se pueden cerrar en esta s
 
 ## Decisión recomendada
 **Cerrar el primer ciclo con aceptación condicionada**, conservar los tres PR y los artefactos QA, mantener producción intacta y transferir únicamente los bloqueos críticos a un backlog de segundo ciclo. No expandir el alcance de Flor de Loto hasta que PDS haya concluido sus otros proyectos prioritarios.
+
+
+## Anexo de control de cierre — verificación de repositorio
+Corte de verificación: 28/12/2026.
+
+### Estado real de las propuestas
+- PR #22: abierto, no fusionado, no draft; rama `fix/gestion-reservas-integracion-2026-12-28`, commit `cefd912023bc84907cc2b6b27af075a4cb6a7f84`. Contiene el cierre web/Worker/Gestión y evidencia CI/Android adicional descrita en su cuerpo. Sus propias condiciones pendientes impiden declararlo como integración aceptada.
+- PR #23: abierto, draft, no fusionado; rama `native/android-compose-foundation-2026-12-28`, commit `e3c413d644c3639da050622a7a4fa03c31b6de73`. Es base nativa QA; no release.
+- PR #14: abierto, draft, no fusionado; rama `factory/pds-apk-pipeline-pr-2026-12-26`, commit `de4923a8bd3b55c373f71b3c89f6578f9e0ce5e8`. Es piloto de fábrica de APK para Gestión; firma persistente no configurada y Release bloqueado.
+- Los tres PR son mergeable según metadatos de GitHub, pero no se fusionan por ese solo hecho. La posibilidad técnica de merge no equivale a aceptación funcional ni de seguridad.
+
+### Cierre ejecutivo actualizado
+La entrega que puede considerarse terminada en este primer ciclo es el expediente técnico, la consolidación de cambios en ramas/PR aislados y la evidencia automatizada disponible. **No está demostrada la integración operativa completa de los tres canales.** Quedan como bloqueos de aceptación: cuentas QA autenticadas de niveles 3 y 2; prueba de escritura/lectura cruzada real entre Gestión, API, web y Clientas; prueba de reserva e idempotencia real en staging; recuperación offline/online en dispositivo; backup externo restaurado en aislamiento; y distribución persistente PDS con firma/huellas verificadas.
+
+### Decisión final recomendada para el primer ciclo
+**CERRAR DESARROLLO ACTIVO CON ACEPTACIÓN CONDICIONADA; NO CERTIFICAR INTEGRACIÓN COMPLETA NI PRODUCCIÓN.** Preservar PR y artefactos, mantener producción intacta y transferir los bloqueos enumerados a backlog. No abrir un segundo ciclo hasta priorizar los demás proyectos PDS y reevaluar este backlog con evidencias. Esta decisión evita consumir más jornadas sin convertir pendientes de seguridad o integración en falsas aprobaciones.
