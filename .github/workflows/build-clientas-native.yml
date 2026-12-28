@@ -1,0 +1,122 @@
+name: Flor de Loto Clientas — Native Android QA
+
+on:
+  push:
+    branches:
+      - native/android-compose-foundation-2026-12-28
+    paths:
+      - "apps/clientas-android/**"
+      - ".github/workflows/build-clientas-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fl-clientas-native-qa
+  cancel-in-progress: false
+
+jobs:
+  native-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+
+      - name: Install Gradle 8.13
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: "8.13"
+          arguments: --version
+
+      - name: Verify native-only source and QA endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f apps/clientas-android/app/src/main/java/cu/flordeloto/clientas/MainActivity.kt
+          if grep -R -nE 'android\.webkit\.WebView|WebView\(' apps/clientas-android/app/src/main; then
+            echo "WebView UI is not allowed in the native product."
+            exit 1
+          fi
+          grep -Fq 'flor-de-loto-api-staging.isnielbh88.workers.dev' apps/clientas-android/app/build.gradle.kts
+          if grep -Fq 'flor-de-loto-api.isnielbh88.workers.dev' apps/clientas-android/app/build.gradle.kts; then
+            echo "Production API endpoint found in QA build configuration."
+            exit 1
+          fi
+
+      - name: Unit tests, lint and native APK build
+        working-directory: apps/clientas-android
+        run: gradle --no-daemon clean testDebugUnitTest lintDebug assembleDebug
+
+      - name: Validate APK package, signature and contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="apps/clientas-android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK")"
+          echo "$BADGING" | grep -Fq "package: name='cu.flordeloto.clientas.qa'"
+          if unzip -l "$APK" | grep -Eq 'assets/public/(index\.html|app\.js)|assets/native-bridge\.js'; then
+            echo "Web bundle found inside APK; refusing hybrid artifact."
+            exit 1
+          fi
+          mkdir -p dist/clientas-native
+          cp "$APK" dist/clientas-native/Flor-de-Loto-Clientas-Native-QA.apk
+          SHA="$(sha256sum dist/clientas-native/Flor-de-Loto-Clientas-Native-QA.apk | awk '{print $1}')"
+          CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}')"
+          {
+            echo "product=Flor de Loto Clientas"
+            echo "application_id=cu.flordeloto.clientas.qa"
+            echo "build_type=debug-qa"
+            echo "source_commit=$GITHUB_SHA"
+            echo "api_base=https://flor-de-loto-api-staging.isnielbh88.workers.dev"
+            echo "certificate_sha256=$CERT"
+            echo "apk_sha256=$SHA"
+          } > dist/clientas-native/build-info.txt
+          printf '%s  %s\n' "$SHA" "Flor-de-Loto-Clientas-Native-QA.apk" > dist/clientas-native/SHA256SUMS
+
+      - name: Verify install and native UI on Android 13 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            APK="apps/clientas-android/app/build/outputs/apk/debug/app-debug.apk"
+            test -s "$APK"
+            adb wait-for-device
+            adb install "$APK"
+            adb shell am start -n cu.flordeloto.clientas.qa/cu.flordeloto.clientas.MainActivity
+            sleep 8
+            adb shell pidof cu.flordeloto.clientas.qa
+            cd apps/clientas-android
+            gradle --no-daemon connectedDebugAndroidTest
+
+      - name: Upload native QA APK and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Flor-de-Loto-Clientas-Native-QA-${{ github.sha }}
+          path: |
+            dist/clientas-native/*
+            apps/clientas-android/app/build/reports/**
+            apps/clientas-android/app/build/outputs/androidTest-results/**
+          if-no-files-found: error
+          retention-days: 14
