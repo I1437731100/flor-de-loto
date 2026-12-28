@@ -1,0 +1,8 @@
+{
+  "appId": "cu.flordeloto.gestion",
+  "appName": "Flor de Loto Gestión",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0b0710"
+  }
+}
