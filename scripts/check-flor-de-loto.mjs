@@ -22,6 +22,10 @@ for (const route of routes) assert.ok(worker.includes(`path === "${route}"`), `M
 
 assert.ok(worker.includes("c.active = 1 AND c.published = 1"), "Public services must require active and published catalog rows");
 assert.ok(worker.includes("c.bookable = 1"), "Booking endpoint must require bookable catalog rows");
+assert.ok(worker.includes('path === "/public/booking-requests" && req.method === "GET"'), "Management booking-request list route missing");
+assert.ok(worker.includes('new RegExp("^/public/booking-requests/([0-9]+)/review$")'), "Booking-request review route missing");
+assert.ok(worker.includes("reviewed_by = ?") && worker.includes("status = 'pending_approval'"), "Review must be attributable and only apply once");
+assert.ok(worker.includes("booking_request.reviewed"), "Booking reviews must be audited");
 assert.ok(worker.includes("serviceOverride?.active === false"), "Booking must respect management deactivation overrides");
 assert.ok(worker.includes("async function rateLimit"), "Rate limiter helper missing");
 assert.ok(worker.includes("RETURNING request_count, window_started_at"), "Rate limiter must use atomic upsert");
