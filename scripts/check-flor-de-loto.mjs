@@ -37,6 +37,9 @@ assert.doesNotThrow(() => new Function(management), "FL Gestión PWA script has 
 assert.ok(management.includes('ownerFetch("/public/booking-requests")'), "FL Gestión must load public booking requests from the API");
 assert.ok(management.includes("state.bookingQueue||[]).length>0"), "Client booking queue must be reflected in sync status");
 assert.ok(management.includes("Aceptar solicitud"), "Booking review action must use clear acceptance language");
+assert.ok(management.includes('const validationNotice=role==="client"?"":'), "Clientas must not see internal validation warnings");
+assert.ok(management.includes('"Flor de Loto · Desarrollado por "+pdsLink'), "Clientas footer must credit Portela Digital Solutions");
+assert.ok(management.includes('"Flor de Loto · Herramienta interna · Desarrollo digital por "+pdsLink'), "Management footer must identify PDS as developer");
 assert.ok(worker.includes("Solicitud aceptada."), "Worker approval response must use consistent acceptance language");
 assert.ok(management.includes('ownerFetch("/public/booking-requests/"+b.dataset.id+"/review"'), "FL Gestión must review requests through the API");
 assert.ok(management.includes('hostname.endsWith(".flor-de-loto-d0q.pages.dev")'), "Preview builds must use the staging API");
