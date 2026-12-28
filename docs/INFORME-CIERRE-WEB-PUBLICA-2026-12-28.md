@@ -60,4 +60,16 @@ La versión estable se comparó con el despliegue inmutable de producción usand
 - No se desplegaron ni distribuyeron APKs.
 
 ## 7. Estado final
-**Web pública desplegada y operativa para consulta, navegación, catálogo de servicios, galería, contacto y apertura del formulario de solicitud.** El primer cierre funcional de la web queda realizado con las limitaciones explícitas de la sección 5. La compilación, integración y distribución de las aplicaciones Android permanecen aplazadas y no condicionan esta entrega web.
+**Web pública desplegada y operativa para consulta, navegación, catálogo de servicios, galería, contacto, formulario de solicitud y acceso integrado al módulo de Gestión.** El cierre de la entrega web incluye obligatoriamente Gestión; únicamente las aplicaciones Android permanecen aplazadas y no condicionan esta entrega.
+
+
+## 8. Módulo de Gestión restaurado e integrado — 28/12/2026
+- Se recuperó el panel de Dirección/Administración y se publicó como recurso independiente `/gestion/panel.html`.
+- Se añadió a la web pública el acceso visible «Gestión», que abre el panel dentro de una ventana integrada y adaptable a móvil/escritorio.
+- Código: [PR #25 fusionado](https://github.com/I1437731100/flor-de-loto/pull/25). Commit de integración: `f827e0361c646f6751fa04cb8cfc74ffcb5f3f1b`.
+- Despliegue de producción Pages: `5033733f-2a31-4b47-9ab0-c69b747c1a8c`; las etapas de compilación y publicación finalizaron en `success`.
+- Se verificó en el Worker de producción la presencia de las rutas que consume el panel: `/owner/verify`, `/owner/me`, `/management/state`, `/management/services` y administración de `/users`. El origen CORS configurado coincide con `https://flor-de-loto-d0q.pages.dev`.
+- La base de producción conserva sus cuentas activas y el estado central existente. No se cambiaron secretos, permisos ni código del Worker; no se ejecutaron migraciones ni escrituras D1.
+- Se comprobó sintácticamente el JavaScript del panel y se confirmó el despliegue Pages. **No se realizó un inicio de sesión real ni una escritura funcional en producción**, porque requeriría usar credenciales privadas de la propietaria. La autenticación y la persistencia deben considerarse pendientes de una comprobación privada desde la interfaz, sin compartir contraseñas o claves por chat.
+
+La entrega web no se considera completa sin el módulo de Gestión. Las aplicaciones Android son el único componente expresamente excluido.
