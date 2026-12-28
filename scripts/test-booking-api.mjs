@@ -17,6 +17,7 @@ const requests = new Map([
   [702, { id: 702, customer_name: "QA Cliente Dos", phone: "+53500000002", email: null, service_id: 1, service_name: "Servicio sintético", preferred_date: "2099-01-11", preferred_time: "11:00", notes: "", status: "pending_approval", created_at: "2026-12-28 10:01:00" }]
 ]);
 const auditRows = [];
+const rateBuckets = new Map();
 
 const DB = {
   prepare(sql) {
@@ -25,6 +26,13 @@ const DB = {
     return {
       bind(...values) { params = values; return this; },
       async first() {
+        if (normalized.includes("INSERT INTO api_rate_limits")) {
+          const bucket = params[0];
+          const row = rateBuckets.get(bucket) || { request_count: 0, window_started_at: "2026-12-28 10:03:00" };
+          row.request_count += 1;
+          rateBuckets.set(bucket, row);
+          return { ...row };
+        }
         if (normalized.includes("FROM sessions s JOIN users u")) {
           const user = sessions.get(params[0]);
           return user ? { ...user, session_id: "qa-session", user_id: user.id, expires_at: "2099-01-01 00:00:00" } : null;
@@ -73,8 +81,9 @@ const DB = {
   }
 };
 const env = { DB, ALLOWED_ORIGINS: "https://preview.flor-de-loto.test" };
-async function call(path, { method = "GET", token = tokenOwner, body } = {}) {
+async function call(path, { method = "GET", token = tokenOwner, body, ip } = {}) {
   const headers = { Origin: "https://preview.flor-de-loto.test" };
+  if (ip) headers["CF-Connecting-IP"] = ip;
   if (token) headers.Authorization = "Bearer " + token;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const req = new Request("https://api.flor-de-loto.test" + path, {
@@ -89,15 +98,17 @@ const bookingPayload = {
   service_id: "1", preferred_date: "2099-01-12", preferred_time: "12:00",
   notes: "Prueba idempotente", consent: true, client_request_id: "qa-booking-idempotency-001"
 };
-const createdBooking = await call("/public/booking-requests", { method: "POST", token: null, body: bookingPayload });
+const createdBooking = await call("/public/booking-requests", { method: "POST", token: null, body: bookingPayload, ip: "203.0.113.10" });
 assert.equal(createdBooking.status, 201);
 assert.equal(createdBooking.data.status, "pending_approval");
 assert.equal(requests.size, 3);
-const repeatedBooking = await call("/public/booking-requests", { method: "POST", token: null, body: bookingPayload });
+const repeatedBooking = await call("/public/booking-requests", { method: "POST", token: null, body: bookingPayload, ip: "203.0.113.10" });
 assert.equal(repeatedBooking.status, 200);
 assert.equal(repeatedBooking.data.duplicate, true);
 assert.equal(repeatedBooking.data.request_id, createdBooking.data.request_id);
 assert.equal(requests.size, 3, "A retry with the same client_request_id must not create another booking request");
+assert.equal(rateBuckets.size, 1, "Requests with a client IP must exercise the atomic rate-limit binding");
+assert.equal([...rateBuckets.values()][0].request_count, 2);
 
 const listed = await call("/public/booking-requests");
 assert.equal(listed.status, 200);
