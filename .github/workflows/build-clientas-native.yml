@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fl-clientas-native-qa
+  group: fl-clientas-native-qa-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
