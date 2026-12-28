@@ -42,7 +42,7 @@ object BookingSync {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             "fl-clientas-booking-sync",
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
     }
