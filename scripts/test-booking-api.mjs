@@ -29,6 +29,11 @@ const DB = {
           const user = sessions.get(params[0]);
           return user ? { ...user, session_id: "qa-session", user_id: user.id, expires_at: "2099-01-01 00:00:00" } : null;
         }
+        if (normalized.includes("FROM services s") && normalized.includes("catalog_id")) return { id: 1 };
+        if (normalized.includes("FROM management_state")) return { payload: "{}" };
+        if (normalized.includes("FROM booking_requests WHERE client_request_id")) {
+          return [...requests.values()].find(x => x.client_request_id === params[0]) || null;
+        }
         throw new Error("Unexpected first() SQL in booking API test: " + normalized);
       },
       async all() {
@@ -46,6 +51,17 @@ const DB = {
           if (!item || item.status !== "pending_approval") return { meta: { changes: 0 } };
           Object.assign(item, { status, reviewed_by: reviewedBy, reviewed_at: "2026-12-28 10:02:00", review_notes: reviewNotes });
           return { meta: { changes: 1 } };
+        }
+        if (normalized.startsWith("INSERT INTO booking_requests")) {
+          const [customerName, phone, email, serviceId, preferredDate, preferredTime, notes, clientRequestId] = params;
+          if (clientRequestId && [...requests.values()].some(x => x.client_request_id === clientRequestId))
+            return { meta: { changes: 0, last_row_id: 0 } };
+          const id = Math.max(...requests.keys()) + 1;
+          requests.set(id, { id, customer_name: customerName, phone, email, service_id: Number(serviceId),
+            service_name: "Servicio sintético", preferred_date: preferredDate, preferred_time: preferredTime,
+            notes, status: "pending_approval", client_request_id: clientRequestId || null,
+            created_at: "2026-12-28 10:03:00" });
+          return { meta: { changes: 1, last_row_id: id } };
         }
         if (normalized.startsWith("INSERT INTO audit_log")) {
           auditRows.push({ user_id: params[0], action: params[1], details: params[2] });
@@ -67,6 +83,21 @@ async function call(path, { method = "GET", token = tokenOwner, body } = {}) {
   const response = await worker.fetch(req, env);
   return { status: response.status, data: await response.json(), headers: response.headers };
 }
+
+const bookingPayload = {
+  customer_name: "QA Cliente Tres", phone: "+53500000003", email: "qa3@example.test",
+  service_id: "1", preferred_date: "2099-01-12", preferred_time: "12:00",
+  notes: "Prueba idempotente", consent: true, client_request_id: "qa-booking-idempotency-001"
+};
+const createdBooking = await call("/public/booking-requests", { method: "POST", token: null, body: bookingPayload });
+assert.equal(createdBooking.status, 201);
+assert.equal(createdBooking.data.status, "pending_approval");
+assert.equal(requests.size, 3);
+const repeatedBooking = await call("/public/booking-requests", { method: "POST", token: null, body: bookingPayload });
+assert.equal(repeatedBooking.status, 200);
+assert.equal(repeatedBooking.data.duplicate, true);
+assert.equal(repeatedBooking.data.request_id, createdBooking.data.request_id);
+assert.equal(requests.size, 3, "A retry with the same client_request_id must not create another booking request");
 
 const listed = await call("/public/booking-requests");
 assert.equal(listed.status, 200);
