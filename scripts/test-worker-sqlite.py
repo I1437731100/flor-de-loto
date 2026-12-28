@@ -6,10 +6,6 @@ db.executescript("""
 CREATE TABLE access_levels (
   level INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT
 );
-CREATE TABLE api_rate_limits (
-  bucket_key TEXT PRIMARY KEY, window_started_at TEXT NOT NULL,
-  request_count INTEGER DEFAULT 0
-);
 CREATE TABLE services (
   id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT,
   price NUMERIC NOT NULL DEFAULT 0, duration_minutes INTEGER NOT NULL DEFAULT 30,
@@ -37,6 +33,17 @@ CREATE TABLE fl_services_catalog (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """)
+
+# Apply the additive production reconciliation against the pre-migration schema.
+migration = Path("worker/migrations/0006_booking_request_idempotency.sql").read_text(encoding="utf-8")
+db.executescript(migration)
+booking_columns = {row[1] for row in db.execute("PRAGMA table_info(booking_requests)")}
+assert "client_request_id" in booking_columns
+assert db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='api_rate_limits'").fetchone()[0] == 1
+rate_columns = {row[1] for row in db.execute("PRAGMA table_info(api_rate_limits)")}
+assert rate_columns == {"bucket_key", "window_started_at", "request_count"}
+indexes = db.execute("PRAGMA index_list(booking_requests)").fetchall()
+assert any(row[1] == "idx_booking_requests_client_request_id" and row[2] == 1 for row in indexes)
 
 # Execute the exact staging seed committed to the repository.
 seed = Path("worker/staging-seed.sql").read_text(encoding="utf-8")
@@ -90,6 +97,23 @@ db.execute("INSERT INTO users (id, username) VALUES (7, 'manager')")
 db.execute("""INSERT INTO booking_requests
 (customer_name, phone, service_id, preferred_date, preferred_time, consent, status)
 VALUES ('Cliente de prueba', '+5350000000', 99001, '2099-01-01', '10:00', 1, 'pending_approval')""")
+# A retry with the same client request ID must not create a second row.
+db.execute("""
+INSERT INTO booking_requests
+(customer_name, phone, service_id, preferred_date, preferred_time, consent, status, client_request_id)
+VALUES ('QA Idempotency', '+15555550100', 99001, '2099-01-02', '11:00', 1, 'pending_approval', 'qa-sqlite-idempotency-001')
+ON CONFLICT(client_request_id) DO NOTHING
+""")
+first_insert_changes = db.execute("SELECT COUNT(*) FROM booking_requests WHERE client_request_id = 'qa-sqlite-idempotency-001'").fetchone()[0]
+db.execute("""
+INSERT INTO booking_requests
+(customer_name, phone, service_id, preferred_date, preferred_time, consent, status, client_request_id)
+VALUES ('QA Idempotency', '+15555550100', 99001, '2099-01-02', '11:00', 1, 'pending_approval', 'qa-sqlite-idempotency-001')
+ON CONFLICT(client_request_id) DO NOTHING
+""")
+assert first_insert_changes == 1
+assert db.execute("SELECT COUNT(*) FROM booking_requests WHERE client_request_id = 'qa-sqlite-idempotency-001'").fetchone()[0] == 1
+
 listed = db.execute("""
 SELECT br.id, br.customer_name, s.name AS service_name, br.status
 FROM booking_requests br INNER JOIN services s ON s.id = br.service_id
@@ -111,4 +135,4 @@ WHERE id = ? AND status = 'pending_approval'
 assert repeat.rowcount == 0
 stored = db.execute("SELECT status, reviewed_by, review_notes FROM booking_requests WHERE id = ?", (request_id,)).fetchone()
 assert stored == ("approved", 7, "Cita registrada manualmente")
-print("PASS: staging seed, published catalog, bookable reservations, atomic rate limit, and one-time booking review.")
+print("PASS: production migration, rate-limit schema, booking idempotency, staging seed, published catalog, atomic rate limit, and one-time booking review.")
