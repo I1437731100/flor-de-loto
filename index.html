@@ -1024,7 +1024,10 @@ body::before{
   aspect-ratio:3/4;
   overflow:hidden;
   border-radius:2px;
-  background:linear-gradient(135deg,rgba(123,81,157,.28),rgba(201,174,224,.14));
+  background-color:#24152f;
+  background-image:var(--hero-img-1),linear-gradient(135deg,rgba(123,81,157,.28),rgba(201,174,224,.14));
+  background-size:cover;
+  background-position:center;
 }
 .reserva-image img{
   width:100%;height:100%;
@@ -1855,6 +1858,7 @@ body.fl-booking-lock{overflow:hidden!important}
 #fl-public-guide-toggle .fl-guide-flower{font-size:1.7rem;line-height:1;color:#f0d49a;text-shadow:0 0 12px #d4af6a88}
 #fl-public-guide-card{order:-1;position:relative;width:min(285px,calc(100vw - 34px));margin:0;padding:.85rem 1rem;border:1px solid rgba(212,175,106,.5);border-radius:16px 16px 16px 5px;background:linear-gradient(145deg,#21152b,#120d19);color:#f7f2fb;box-shadow:0 12px 34px #000b}
 #fl-public-guide-card[hidden]{display:none!important}
+ body.fl-contact-visible #fl-public-guide{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,visibility .2s ease}
 #fl-public-guide-card strong{display:block;margin-bottom:.3rem;color:#f5e6c8;font-family:'Cormorant Garamond',Georgia,serif;font-size:1.12rem;font-weight:500}
 #fl-public-guide-card p{margin:0;color:#e0d5e5;font-size:.76rem;line-height:1.55}
 #fl-public-guide-card a{display:inline-block;margin-top:.55rem;color:#f5e6c8;font-size:.74rem;text-decoration:underline;text-underline-offset:3px}
@@ -1900,11 +1904,10 @@ body.fl-booking-lock{overflow:hidden!important}
     <a href="#experiencia">Experiencia</a>
     <a href="#club-fl">Beneficios</a>
     <a href="#contacto">Contacto</a>
-    <a href="#club-fl">Beneficios</a>
     <a href="#vip-proximamente" class="nav-cta">Sala VIP · Próximamente</a>
     <a href="#reserva" class="nav-cta">Reservar</a>
   </nav>
-  <button class="nav-toggle" id="nav-toggle" aria-label="Menú">☰</button>
+  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Menú" aria-expanded="false" aria-controls="nav-links">☰</button>
 </header>
 
 <!-- ============ HERO ============ -->
@@ -2179,7 +2182,6 @@ body.fl-booking-lock{overflow:hidden!important}
   <div class="fl-booking-modal-scroll">
   <div class="reserva-inner">
     <div class="reserva-image" data-reveal>
-      <img src="fondo-loto-2.jpg" alt="Clienta en el salón" loading="lazy" onerror="this.style.display='none'">
       <div class="reserva-quote">
         <p>"Un momento para ti, sin apuros."</p>
         <span>— Flor de Loto</span>
@@ -2339,9 +2341,7 @@ body.fl-booking-lock{overflow:hidden!important}
     <a href="https://instagram.com/flordeloto_estetica_holguin" target="_blank" rel="noopener" aria-label="Instagram">
       <svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
     </a>
-    <a href="https://facebook.com" target="_blank" rel="noopener" aria-label="Facebook">
-      <svg viewBox="0 0 24 24"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-    </a>
+    <!-- Enlace de Facebook omitido hasta disponer de la URL oficial del salón. -->
   </div>
 
   <div class="footer-legal">© <span id="year-now">2026</span> Flor de Loto · Todos los derechos reservados</div>
@@ -2396,10 +2396,14 @@ function updateNav(){
 const navToggle = document.getElementById('nav-toggle');
 const navLinks = document.getElementById('nav-links');
 navToggle.addEventListener('click', () => {
-  navLinks.classList.toggle('open');
+  const isOpen = navLinks.classList.toggle('open');
+  navToggle.setAttribute('aria-expanded', String(isOpen));
 });
 navLinks.querySelectorAll('a').forEach(a => {
-  a.addEventListener('click', () => navLinks.classList.remove('open'));
+  a.addEventListener('click', () => {
+    navLinks.classList.remove('open');
+    navToggle.setAttribute('aria-expanded', 'false');
+  });
 });
 
 // =========================================================
@@ -2758,6 +2762,15 @@ Alma Beauty Spa, Groupon y Nails On Point. Sustituir por fotografías propias au
   if(show){phraseIndex=(phraseIndex+1)%guidePhrases.length;guideTitle.textContent=guidePhrases[phraseIndex][0];guideMessage.textContent=guidePhrases[phraseIndex][1];}
   guideCard.hidden=!show;guide.setAttribute('aria-expanded',String(show));
  });
+ const contactSection=document.getElementById('contacto');
+ if(contactSection && 'IntersectionObserver' in window){
+  const contactGuideObserver=new IntersectionObserver(entries=>{
+   const contactVisible=entries.some(entry=>entry.isIntersecting);
+   if(contactVisible){guideCard.hidden=true;guide?.setAttribute('aria-expanded','false');}
+   document.body.classList.toggle('fl-contact-visible',contactVisible);
+  },{threshold:0.12});
+  contactGuideObserver.observe(contactSection);
+ }
  document.getElementById('fl-guide-services')?.addEventListener('click',()=>{guideCard.hidden=true;guide?.setAttribute('aria-expanded','false');});
  const mg=document.getElementById('fl-management-guide');
  const mgc=document.getElementById('fl-management-guide-card');
