@@ -46,7 +46,13 @@ object BookingApi {
             buildList {
                 for (i in 0 until rows.length()) {
                     val row = rows.getJSONObject(i)
-                    if (row.optBoolean("active", true)) {
+                    val activeValue = row.opt("active")
+                    val active = when (activeValue) {
+                        is Boolean -> activeValue
+                        is Number -> activeValue.toInt() != 0
+                        else -> true
+                    }
+                    if (active) {
                         val id = row.optString("id")
                         val name = row.optString("name")
                         if (id.isNotBlank() && name.isNotBlank()) add(ServiceEntity(id, name))
