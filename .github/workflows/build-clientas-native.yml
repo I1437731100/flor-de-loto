@@ -8,6 +8,12 @@ on:
       - "apps/clientas-android/**"
       - ".github/workflows/build-clientas-native.yml"
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "apps/clientas-android/**"
+      - ".github/workflows/build-clientas-native.yml"
 
 permissions:
   contents: read
