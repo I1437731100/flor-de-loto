@@ -5,7 +5,7 @@ const worker = fs.readFileSync("worker/index.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 const management = fs.readFileSync("gestion/app.js", "utf8");
 const managementIndex = fs.readFileSync("gestion/index.html", "utf8");
-const migration = fs.readFileSync("worker/migrations/0006_booking_request_idempotency.sql", "utf8");
+const migration = fs.readFileSync("worker/migrations/20261228_production_schema_reconciliation.sql", "utf8");
 
 // Parse the Worker as a module-shaped function body without executing it.
 assert.doesNotThrow(() => new Function(worker.replace("export default {", "return {")));
