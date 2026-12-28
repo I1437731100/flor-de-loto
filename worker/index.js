@@ -648,7 +648,7 @@ async function handle(req, env) {
     return reply(req, env, {
       ok: true, status,
       message: status === "approved"
-        ? "Solicitud marcada como atendida. La cita debe estar registrada y confirmada manualmente en la agenda."
+        ? "Solicitud aceptada. La cita debe estar registrada y confirmada manualmente en la agenda."
         : "Solicitud rechazada y registrada."
     });
   }
