@@ -35,6 +35,9 @@ assert.ok(worker.includes('path === "/owner/verify"'), "Master verification rout
 assert.ok(html.includes("x.bookable !== false"), "Public booking selector must hide non-bookable services");
 assert.doesNotThrow(() => new Function(management), "FL Gestión PWA script has a syntax error");
 assert.ok(management.includes('ownerFetch("/public/booking-requests")'), "FL Gestión must load public booking requests from the API");
+assert.ok(management.includes("state.bookingQueue||[]).length>0"), "Client booking queue must be reflected in sync status");
+assert.ok(management.includes("Aceptar solicitud"), "Booking review action must use clear acceptance language");
+assert.ok(worker.includes("Solicitud aceptada."), "Worker approval response must use consistent acceptance language");
 assert.ok(management.includes('ownerFetch("/public/booking-requests/"+b.dataset.id+"/review"'), "FL Gestión must review requests through the API");
 assert.ok(management.includes('hostname.endsWith(".flor-de-loto-d0q.pages.dev")'), "Preview builds must use the staging API");
 assert.ok(management.includes('if(role==="owner"&&Number(session?.user?.access_level)===2){await loadBookingRequests()'), "Level-2 management must refresh booking requests without using owner-only central sync");
