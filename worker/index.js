@@ -606,6 +606,53 @@ async function handle(req, env) {
     return reply(req, env, { photos: Array.isArray(photos) ? photos : [] });
   }
 
+  // Solicitudes públicas: lectura y revisión exclusivas de Dirección (niveles 2 y 3).
+  if (path === "/public/booking-requests" && req.method === "GET") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+      return reply(req, env, { error: "No tienes permiso para consultar las solicitudes." }, 403);
+    const rows = await env.DB.prepare(`
+      SELECT br.id, br.customer_name, br.phone, br.email, br.service_id,
+        s.name AS service_name, br.preferred_date, br.preferred_time,
+        br.notes, br.status, br.created_at
+      FROM booking_requests br
+      INNER JOIN services s ON s.id = br.service_id
+      WHERE br.status = 'pending_approval'
+      ORDER BY br.created_at ASC, br.id ASC
+      LIMIT 200
+    `).all();
+    return reply(req, env, { requests: rows.results || [] });
+  }
+
+  const bookingReviewMatch = path.match(new RegExp("^/public/booking-requests/([0-9]+)/review$"));
+  if (bookingReviewMatch && req.method === "POST") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+      return reply(req, env, { error: "No tienes permiso para revisar solicitudes." }, 403);
+    const requestId = Number(bookingReviewMatch[1]);
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+    const status = String(body.status || "");
+    const reviewNotes = String(body.review_notes || "").trim();
+    if (!Number.isSafeInteger(requestId) || requestId < 1 ||
+        !["approved", "rejected"].includes(status) || reviewNotes.length > 500)
+      return reply(req, env, { error: "La revisión no es válida." }, 400);
+    const result = await env.DB.prepare(`
+      UPDATE booking_requests
+      SET status = ?, reviewed_by = ?, reviewed_at = datetime('now'), review_notes = ?
+      WHERE id = ? AND status = 'pending_approval'
+    `).bind(status, actor.id, reviewNotes || null, requestId).run();
+    if (Number(result.meta?.changes || 0) !== 1)
+      return reply(req, env, { error: "La solicitud ya fue revisada o no existe. Actualiza la lista." }, 409);
+    await audit(env, actor.id, "booking_request.reviewed", `Solicitud ${requestId}; estado ${status}`);
+    return reply(req, env, {
+      ok: true, status,
+      message: status === "approved"
+        ? "Solicitud aceptada. La cita debe estar registrada y confirmada manualmente en la agenda."
+        : "Solicitud rechazada y registrada."
+    });
+  }
+
   if (path === "/public/booking-requests" && req.method === "POST") {
     const limit = await rateLimit(req, env, "public-booking", 30, 3600);
     if (limit.limited) return limitedReply(req, env, limit, "Se han recibido demasiadas solicitudes desde esta conexión. Inténtalo más tarde.");
@@ -619,12 +666,25 @@ async function handle(req, env) {
     const preferredTime = String(body.preferred_time || "").trim();
     const notes = String(body.notes || "").trim();
     const consent = body.consent === true;
+    const clientRequestId = String(body.client_request_id || "").trim();
+    if (clientRequestId && !/^[A-Za-z0-9_-]{16,80}$/.test(clientRequestId))
+      return reply(req, env, { error: "El identificador de solicitud no es válido." }, 400);
     if (!customerName || customerName.length > 120 ||
         !phone || phone.length > 30 || !/^\+?[0-9 ()-]{7,20}$/.test(phone) ||
         !validEmail(email) || !serviceId || serviceId.length > 80 ||
         !validFutureDate(preferredDate) || preferredTime.length > 80 ||
         notes.length > 1000 || !consent)
       return reply(req, env, { error: "Revisa los datos obligatorios y el consentimiento." }, 400);
+
+    if (clientRequestId) {
+      const duplicate = await env.DB.prepare(
+        "SELECT id, status FROM booking_requests WHERE client_request_id = ? LIMIT 1"
+      ).bind(clientRequestId).first();
+      if (duplicate) return reply(req, env, {
+        ok: true, duplicate: true, request_id: duplicate.id, status: duplicate.status,
+        message: "Esta solicitud ya estaba registrada; conserva su estado actual."
+      });
+    }
 
     const service = await env.DB.prepare(`
       SELECT s.id
@@ -648,9 +708,19 @@ async function handle(req, env) {
     const result = await env.DB.prepare(`
       INSERT INTO booking_requests (
         customer_name, phone, email, service_id, preferred_date, preferred_time,
-        notes, consent, status, source, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'pending_approval', 'web-fl-public', datetime('now'))
-    `).bind(customerName, phone, email || null, service.id, preferredDate, preferredTime, notes || null).run();
+        notes, consent, status, source, created_at, client_request_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'pending_approval', 'web-fl-public', datetime('now'), ?)
+      ON CONFLICT(client_request_id) DO NOTHING
+    `).bind(customerName, phone, email || null, service.id, preferredDate, preferredTime, notes || null, clientRequestId || null).run();
+    if (Number(result.meta?.changes || 0) !== 1 && clientRequestId) {
+      const duplicate = await env.DB.prepare(
+        "SELECT id, status FROM booking_requests WHERE client_request_id = ? LIMIT 1"
+      ).bind(clientRequestId).first();
+      if (duplicate) return reply(req, env, {
+        ok: true, duplicate: true, request_id: duplicate.id, status: duplicate.status,
+        message: "Esta solicitud ya estaba registrada; conserva su estado actual."
+      });
+    }
     return reply(req, env, {
       ok: true, request_id: result.meta?.last_row_id || null,
       status: "pending_approval",

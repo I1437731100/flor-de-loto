@@ -2345,6 +2345,7 @@ body.fl-booking-lock{overflow:hidden!important}
   </div>
 
   <div class="footer-legal">© <span id="year-now">2026</span> Flor de Loto · Todos los derechos reservados</div>
+  <p class="footer-legal">Desarrollo digital por <a href="https://portela-digital-solutions.isnielbh88.workers.dev" rel="noopener">Portela Digital Solutions</a></p>
 </footer>
 
 <!-- ============ WHATSAPP FLOAT ============ -->
@@ -2530,8 +2531,14 @@ const reservaConfirm = document.getElementById('reserva-confirm');
 // Expected endpoints: GET /public/services, GET /public/site,
 // POST /public/booking-requests. No booking is confirmed here.
 // =========================================================
+const isPagesPreview = location.hostname.endsWith('.flor-de-loto-d0q.pages.dev') &&
+  location.hostname !== 'flor-de-loto-d0q.pages.dev';
+const isLocalPreview = ['localhost', '127.0.0.1'].includes(location.hostname);
+const defaultApiBase = isPagesPreview || isLocalPreview
+  ? 'https://flor-de-loto-api-staging.isnielbh88.workers.dev'
+  : 'https://flor-de-loto-api.isnielbh88.workers.dev';
 window.FL_PUBLIC_CONFIG = window.FL_PUBLIC_CONFIG || {
-  apiBase: 'https://flor-de-loto-api.isnielbh88.workers.dev',
+  apiBase: defaultApiBase,
   whatsapp: '5354000923',
   instagram: 'https://instagram.com/flordeloto_estetica_holguin'
 };
@@ -2626,6 +2633,7 @@ async function loadPublicContent(){
   } catch (err) { console.info('Contenido público no sincronizado; se conserva la presentación local.', err); }
 }
 
+let pendingPublicBookingId = "", pendingPublicBookingSignature = "";
 bookingForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const submit = bookingForm.querySelector('[type="submit"]');
@@ -2641,11 +2649,17 @@ bookingForm.addEventListener('submit', async (e) => {
     consent: document.getElementById('consentimiento').checked,
     source: 'web-fl-public'
   };
+  const requestSignature = JSON.stringify(data);
+  if (requestSignature !== pendingPublicBookingSignature) {
+    pendingPublicBookingSignature = requestSignature;
+    pendingPublicBookingId = crypto.randomUUID ? crypto.randomUUID() : 'fl-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+  }
+  data.client_request_id = pendingPublicBookingId;
   if (data.preferred_date < localDate) { alert('Selecciona una fecha no anterior a hoy.'); return; }
   if (!/^\+?[0-9 ()-]{7,20}$/.test(data.phone)) { alert('Revisa el número de teléfono o WhatsApp.'); return; }
   const serviceText = document.getElementById('servicio').selectedOptions[0]?.textContent || data.service_id;
   submit.disabled = true; submit.textContent = 'Enviando solicitud…';
-  let savedOnServer = false, requestId = '';
+  let savedOnServer = false, requestId = pendingPublicBookingId, savedStatus = 'pending_approval';
   try {
     if (!flCfg.apiBase) throw new Error('La API todavía no está configurada en esta página.');
     const response = await fetch(flApi('/public/booking-requests'), {
@@ -2656,6 +2670,8 @@ bookingForm.addEventListener('submit', async (e) => {
     if (!response.ok || payload.ok === false) throw new Error(payload.error || `Servidor respondió ${response.status}`);
     savedOnServer = true;
     requestId = payload.request_id ?? payload.id ?? payload.booking_request_id ?? '';
+    savedStatus = payload.status || 'pending_approval';
+    pendingPublicBookingId = ''; pendingPublicBookingSignature = '';
   } catch (err) {
     console.warn('Solicitud no registrada en el servidor.', err);
   }
@@ -2676,7 +2692,7 @@ bookingForm.addEventListener('submit', async (e) => {
         ${escapeHtml(serviceText)} · ${escapeHtml(data.preferred_date)}<br>
         ${escapeHtml(data.preferred_time)}<br>
         ${requestId?`Número de solicitud: <strong>${escapeHtml(requestId)}</strong><br>`:''}
-        <strong>Estado: pendiente de aprobación del salón.</strong><br>
+        <strong>Estado: ${escapeHtml(savedStatus === 'approved' ? 'aceptada' : savedStatus === 'rejected' ? 'rechazada' : 'pendiente de aprobación del salón')}.</strong><br>
         El equipo revisará la agenda y se comunicará contigo. Esta solicitud no es una cita confirmada.
       </p>
       <a href="${waUrl}" target="_blank" rel="noopener">Contactar al salón por WhatsApp</a>`;
