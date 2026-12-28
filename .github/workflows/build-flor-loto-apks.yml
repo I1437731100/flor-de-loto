@@ -16,6 +16,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      FL_API_BASE: https://flor-de-loto-api-staging.isnielbh88.workers.dev
     strategy:
       fail-fast: false
       matrix:
@@ -40,12 +42,22 @@ jobs:
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
-      - name: Prepare web bundle
-        run: node mobile/prepare.mjs --app=${{ matrix.app }}
-
       - name: Install Capacitor dependencies
         working-directory: mobile/${{ matrix.app }}
         run: npm install --no-audit --no-fund
+
+      - name: Prepare web bundle
+        run: node mobile/prepare.mjs --app=${{ matrix.app }}
+
+      - name: Verify staging-only API target
+        working-directory: mobile/${{ matrix.app }}
+        run: |
+          test -f www/api-config.js
+          grep -Fq 'https://flor-de-loto-api-staging.isnielbh88.workers.dev' www/api-config.js
+          if grep -Fq 'https://flor-de-loto-api.isnielbh88.workers.dev' www/api-config.js; then
+            echo "ERROR: production API target detected in QA APK."
+            exit 1
+          fi
 
       - name: Add Android project
         working-directory: mobile/${{ matrix.app }}
@@ -63,10 +75,28 @@ jobs:
         working-directory: mobile/${{ matrix.app }}/android
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Record build provenance
+        shell: bash
+        run: |
+          apk="mobile/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          digest="$(sha256sum "$apk" | cut -d ' ' -f 1)"
+          {
+            echo "application=Flor de Loto ${{ matrix.app }}"
+            echo "application_id=cu.flordeloto.${{ matrix.app }}"
+            echo "source_commit=${GITHUB_SHA}"
+            echo "api_base=${FL_API_BASE}"
+            echo "build_type=debug"
+            echo "apk_sha256=${digest}"
+          } > "mobile/${{ matrix.app }}/build-info.txt"
+
+      - name: Upload APK, lockfile and provenance
         uses: actions/upload-artifact@v4
         with:
           name: Flor-de-Loto-${{ matrix.app }}-debug
-          path: mobile/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            mobile/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk
+            mobile/${{ matrix.app }}/package-lock.json
+            mobile/${{ matrix.app }}/build-info.txt
           if-no-files-found: error
           retention-days: 14
