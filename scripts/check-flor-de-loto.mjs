@@ -5,6 +5,7 @@ const worker = fs.readFileSync("worker/index.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 const management = fs.readFileSync("gestion/app.js", "utf8");
 const managementIndex = fs.readFileSync("gestion/index.html", "utf8");
+const migration = fs.readFileSync("worker/migrations/0006_booking_request_idempotency.sql", "utf8");
 
 // Parse the Worker as a module-shaped function body without executing it.
 assert.doesNotThrow(() => new Function(worker.replace("export default {", "return {")));
@@ -35,6 +36,8 @@ assert.ok(html.includes("Desarrollo digital por") && html.includes("Portela Digi
 assert.ok(management.includes("d.client_request_id=requestId"), "Clientas must send its stable booking request ID");
 assert.ok(worker.includes("serviceOverride?.active === false"), "Booking must respect management deactivation overrides");
 assert.ok(worker.includes("async function rateLimit"), "Rate limiter helper missing");
+assert.ok(migration.includes("CREATE TABLE IF NOT EXISTS api_rate_limits"), "Production migration must create the rate-limit table");
+assert.ok(migration.includes("ADD COLUMN client_request_id TEXT") && migration.includes("idx_booking_requests_client_request_id"), "Production migration must add the idempotency key and unique index");
 assert.ok(worker.includes("RETURNING request_count, window_started_at"), "Rate limiter must use atomic upsert");
 assert.ok(worker.includes('path === "/owner/verify"'), "Master verification route missing");
 assert.ok(html.includes("x.bookable !== false"), "Public booking selector must hide non-bookable services");
