@@ -1,0 +1,20 @@
+{
+  "name": "flor-de-loto-clientas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aplicación Android para clientas de Flor de Loto",
+  "scripts": {
+    "prepare:web": "node ../prepare.mjs --app=clientas",
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:build": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.7.2"
+  }
+}
