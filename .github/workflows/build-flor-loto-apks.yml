@@ -1,0 +1,73 @@
+name: Build Flor de Loto Android APKs
+
+on:
+  push:
+    branches:
+      - android/flor-de-loto-clientas-gestion-v2
+    paths:
+      - "mobile/**"
+      - "gestion/**"
+      - ".github/workflows/build-flor-loto-apks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [clientas, gestion]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Prepare web bundle
+        run: node mobile/prepare.mjs --app=${{ matrix.app }}
+
+      - name: Install Capacitor dependencies
+        working-directory: mobile/${{ matrix.app }}
+        run: npm install --no-audit --no-fund
+
+      - name: Add Android project
+        working-directory: mobile/${{ matrix.app }}
+        run: npx cap add android
+
+      - name: Generate branded Android icon and splash
+        working-directory: mobile/${{ matrix.app }}
+        run: npx capacitor-assets generate --android --assetPath assets --androidProject android --iconBackgroundColor "#0b0710" --splashBackgroundColor "#0b0710"
+
+      - name: Sync Capacitor
+        working-directory: mobile/${{ matrix.app }}
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: mobile/${{ matrix.app }}/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Flor-de-Loto-${{ matrix.app }}-debug
+          path: mobile/${{ matrix.app }}/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
