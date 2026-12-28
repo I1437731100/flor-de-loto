@@ -44,6 +44,7 @@ assert.ok(html.includes("x.bookable !== false"), "Public booking selector must h
 assert.doesNotThrow(() => new Function(management), "FL Gestión PWA script has a syntax error");
 assert.ok(management.includes('ownerFetch("/public/booking-requests")'), "FL Gestión must load public booking requests from the API");
 assert.ok(management.includes("state.bookingQueue||[]).length>0"), "Client booking queue must be reflected in sync status");
+assert.ok(management.includes('"Red disponible. No hay operaciones pendientes de sincronización."') && !management.includes('"Conexión activa. No hay operaciones pendientes de sincronización."'), "Network availability must not be misreported as a verified server connection");
 assert.ok(management.includes("Aceptar solicitud"), "Booking review action must use clear acceptance language");
 assert.ok(management.includes('const validationNotice=role==="client"?"":'), "Clientas must not see internal validation warnings");
 assert.ok(management.includes('"Flor de Loto · Desarrollado por "+pdsLink'), "Clientas footer must credit Portela Digital Solutions");
