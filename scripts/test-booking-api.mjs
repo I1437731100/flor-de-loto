@@ -145,6 +145,8 @@ const rejected = await call("/public/booking-requests/702/review", {
 assert.equal(rejected.status, 200);
 assert.equal(requests.get(702).status, "rejected");
 
+requests.set(703, { id: 703, customer_name: "QA Cliente Tres", phone: "+53500000004", email: null, service_id: 1, service_name: "Servicio sintético", preferred_date: "2099-01-12", preferred_time: "12:00", notes: "Revisión por Gestión", status: "pending_approval", created_at: "2026-12-28 10:02:30" });
+
 const managerRejected = await call("/public/booking-requests/703/review", {
   method: "POST", token: tokenManager,
   body: { status: "rejected", review_notes: "Revisión de Gestión nivel 2" }
