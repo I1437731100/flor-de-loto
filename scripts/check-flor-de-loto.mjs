@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 const worker = fs.readFileSync("worker/index.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
+const management = fs.readFileSync("gestion/app.js", "utf8");
+const managementIndex = fs.readFileSync("gestion/index.html", "utf8");
 
 // Parse the Worker as a module-shaped function body without executing it.
 assert.doesNotThrow(() => new Function(worker.replace("export default {", "return {")));
@@ -31,6 +33,11 @@ assert.ok(worker.includes("async function rateLimit"), "Rate limiter helper miss
 assert.ok(worker.includes("RETURNING request_count, window_started_at"), "Rate limiter must use atomic upsert");
 assert.ok(worker.includes('path === "/owner/verify"'), "Master verification route missing");
 assert.ok(html.includes("x.bookable !== false"), "Public booking selector must hide non-bookable services");
+assert.doesNotThrow(() => new Function(management), "FL Gestión PWA script has a syntax error");
+assert.ok(management.includes('ownerFetch("/public/booking-requests")'), "FL Gestión must load public booking requests from the API");
+assert.ok(management.includes('ownerFetch("/public/booking-requests/"+b.dataset.id+"/review"'), "FL Gestión must review requests through the API");
+assert.ok(management.includes('hostname.endsWith(".flor-de-loto-d0q.pages.dev")'), "Preview builds must use the staging API");
+assert.ok(managementIndex.includes('noindex,nofollow'), "Private management entry must not be indexed");
 assert.ok(!worker.includes("c.slug"), "Catalog query references a column not present in the checked D1 schema");
 
 assert.ok(html.includes("<title>Flor de Loto · Salón de belleza</title>"), "Public title must use the approved business name");
@@ -48,4 +55,4 @@ assert.ok(html.includes("Área privada en preparación"), "VIP section must be c
 assert.ok(!html.includes('class="nav-cta nav-account"'), "Public navigation must not open a non-operational VIP login");
 assert.ok(!html.includes('href="https://instagram.com"'), "Social image placeholders must not link to the generic Instagram homepage");
 
-console.log(`PASS: Worker syntax; ${scripts.length} inline scripts; ${routes.length} API routes; catalog, booking and rate-limit guards.`);
+console.log(`PASS: Worker syntax; ${scripts.length} public inline scripts; FL Gestión PWA syntax and booking API contract; ${routes.length} API routes; catalog, booking and rate-limit guards.`);
