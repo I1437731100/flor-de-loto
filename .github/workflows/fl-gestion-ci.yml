@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - release/fl-gestion-offline-2026-12-23
+      - android/close-candidate-2026-12-28
     paths:
       - "gestion/**"
       - "worker/**"
@@ -30,12 +31,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify backend and management paths trigger pull request validation
+      - name: Verify backend and management paths trigger validation
         run: |
           grep -Fq '      - "worker/**"' .github/workflows/fl-gestion-ci.yml
           grep -Fq '      - "backend/**"' .github/workflows/fl-gestion-ci.yml
           grep -Fq '      - "gestion/**"' .github/workflows/fl-gestion-ci.yml
-          echo "PASS: worker, backend and gestion changes are included in CI path filters."
+          grep -Fq '      - android/close-candidate-2026-12-28' .github/workflows/fl-gestion-ci.yml
+          echo "PASS: candidate, worker, backend and gestion changes are included in CI filters."
 
   worker-checks:
     runs-on: ubuntu-latest
