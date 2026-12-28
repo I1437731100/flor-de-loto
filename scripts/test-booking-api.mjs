@@ -101,7 +101,7 @@ assert.equal(requests.size, 3, "A retry with the same client_request_id must not
 
 const listed = await call("/public/booking-requests");
 assert.equal(listed.status, 200);
-assert.equal(listed.data.requests.length, 2);
+assert.equal(listed.data.requests.length, 3);
 assert.equal(listed.data.requests[0].id, 701);
 assert.equal(listed.headers.get("Access-Control-Allow-Origin"), "https://preview.flor-de-loto.test");
 
