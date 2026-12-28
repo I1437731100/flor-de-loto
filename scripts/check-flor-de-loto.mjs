@@ -37,6 +37,9 @@ assert.doesNotThrow(() => new Function(management), "FL Gestión PWA script has 
 assert.ok(management.includes('ownerFetch("/public/booking-requests")'), "FL Gestión must load public booking requests from the API");
 assert.ok(management.includes('ownerFetch("/public/booking-requests/"+b.dataset.id+"/review"'), "FL Gestión must review requests through the API");
 assert.ok(management.includes('hostname.endsWith(".flor-de-loto-d0q.pages.dev")'), "Preview builds must use the staging API");
+assert.ok(management.includes('if(role==="owner"&&Number(session?.user?.access_level)===2){await loadBookingRequests()'), "Level-2 management must refresh booking requests without using owner-only central sync");
+assert.ok(management.includes('!["home","agenda"].includes(x[3])'), "Level-2 management navigation must be limited to home and booking agenda");
+assert.ok(management.includes('const appointmentForm=managerMode?"":'), "Level-2 management must not edit owner-only appointment records locally");
 assert.ok(managementIndex.includes('noindex,nofollow'), "Private management entry must not be indexed");
 assert.ok(!worker.includes("c.slug"), "Catalog query references a column not present in the checked D1 schema");
 
