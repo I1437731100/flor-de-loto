@@ -71,3 +71,4 @@ jobs:
           test -f gestion/manifest-direccion.webmanifest
           node --check gestion/app.js
           node scripts/check-flor-de-loto.mjs
+          node scripts/test-booking-api.mjs
