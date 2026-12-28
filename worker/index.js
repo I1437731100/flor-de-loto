@@ -606,6 +606,53 @@ async function handle(req, env) {
     return reply(req, env, { photos: Array.isArray(photos) ? photos : [] });
   }
 
+  // Solicitudes públicas: lectura y revisión exclusivas de Dirección (niveles 2 y 3).
+  if (path === "/public/booking-requests" && req.method === "GET") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+      return reply(req, env, { error: "No tienes permiso para consultar las solicitudes." }, 403);
+    const rows = await env.DB.prepare(`
+      SELECT br.id, br.customer_name, br.phone, br.email, br.service_id,
+        s.name AS service_name, br.preferred_date, br.preferred_time,
+        br.notes, br.status, br.created_at
+      FROM booking_requests br
+      INNER JOIN services s ON s.id = br.service_id
+      WHERE br.status = 'pending_approval'
+      ORDER BY br.created_at ASC, br.id ASC
+      LIMIT 200
+    `).all();
+    return reply(req, env, { requests: rows.results || [] });
+  }
+
+  const bookingReviewMatch = path.match(new RegExp("^/public/booking-requests/([0-9]+)/review$"));
+  if (bookingReviewMatch && req.method === "POST") {
+    const actor = await requireSession(req, env);
+    if (!actor || ![2, 3].includes(Number(actor.access_level)) || Number(actor.must_change_password) === 1)
+      return reply(req, env, { error: "No tienes permiso para revisar solicitudes." }, 403);
+    const requestId = Number(bookingReviewMatch[1]);
+    const body = await readBody(req);
+    if (!body) return reply(req, env, { error: "JSON inválido." }, 400);
+    const status = String(body.status || "");
+    const reviewNotes = String(body.review_notes || "").trim();
+    if (!Number.isSafeInteger(requestId) || requestId < 1 ||
+        !["approved", "rejected"].includes(status) || reviewNotes.length > 500)
+      return reply(req, env, { error: "La revisión no es válida." }, 400);
+    const result = await env.DB.prepare(`
+      UPDATE booking_requests
+      SET status = ?, reviewed_by = ?, reviewed_at = datetime('now'), review_notes = ?
+      WHERE id = ? AND status = 'pending_approval'
+    `).bind(status, actor.id, reviewNotes || null, requestId).run();
+    if (Number(result.meta?.changes || 0) !== 1)
+      return reply(req, env, { error: "La solicitud ya fue revisada o no existe. Actualiza la lista." }, 409);
+    await audit(env, actor.id, "booking_request.reviewed", `Solicitud ${requestId}; estado ${status}`);
+    return reply(req, env, {
+      ok: true, status,
+      message: status === "approved"
+        ? "Solicitud marcada como atendida. La cita debe estar registrada y confirmada manualmente en la agenda."
+        : "Solicitud rechazada y registrada."
+    });
+  }
+
   if (path === "/public/booking-requests" && req.method === "POST") {
     const limit = await rateLimit(req, env, "public-booking", 30, 3600);
     if (limit.limited) return limitedReply(req, env, limit, "Se han recibido demasiadas solicitudes desde esta conexión. Inténtalo más tarde.");
