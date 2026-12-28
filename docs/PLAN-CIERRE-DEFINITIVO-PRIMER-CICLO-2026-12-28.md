@@ -69,3 +69,16 @@ La entrega que puede considerarse terminada en este primer ciclo es el expedient
 
 ### Decisión final recomendada para el primer ciclo
 **CERRAR DESARROLLO ACTIVO CON ACEPTACIÓN CONDICIONADA; NO CERTIFICAR INTEGRACIÓN COMPLETA NI PRODUCCIÓN.** Preservar PR y artefactos, mantener producción intacta y transferir los bloqueos enumerados a backlog. No abrir un segundo ciclo hasta priorizar los demás proyectos PDS y reevaluar este backlog con evidencias. Esta decisión evita consumir más jornadas sin convertir pendientes de seguridad o integración en falsas aprobaciones.
+
+
+### Evidencia adicional de CI verificada por ejecución y jobs
+Consulta directa de ejecuciones asociadas a los HEAD de los tres PR:
+
+- PR #22 / commit `cefd912023bc84907cc2b6b27af075a4cb6a7f84`: run [52369206928](https://github.com/I1437731100/flor-de-loto/actions/runs/52369206928), conclusión `success`; jobs `workflow-contract`, `worker-checks` y `web-tests` completados correctamente. Las pruebas de Worker/D1 usan SQLite compatible/simulado; no equivalen a una prueba live autenticada contra D1.
+- PR #23 / commit `e3c413d644c3639da050622a7a4fa03c31b6de73`: run [52351493468](https://github.com/I1437731100/flor-de-loto/actions/runs/52351493468), conclusión `success`; pruebas unitarias, lint, build y validación de paquete/firma/contenido completadas. El paso de emulador Android fue `skipped`; el artefacto QA se subió correctamente. Run complementario de Worker/PWA [52351493451](https://github.com/I1437731100/flor-de-loto/actions/runs/52351493451), todos los jobs `success`.
+- PR #14 / commit `de4923a8bd3b55c373f71b3c89f6578f9e0ce5e8`: run de build Android [52036756354](https://github.com/I1437731100/flor-de-loto/actions/runs/52036756354), `success`; build, firma de APK y lanzamiento en emulador completados. Run de la fábrica [52036756319](https://github.com/I1437731100/flor-de-loto/actions/runs/52036756319), `success` para lint de workflow, pero el job de generación de APK fue `skipped`. Por tanto, el piloto de fábrica no demuestra una Release firmada persistente ni distribución final.
+
+### Delimitación de lo entregable al cierre
+Se consideran demostrados: compilación/validación automatizada de web y Worker, compilación de Clientas nativa QA, compilación y ejecución de una APK Gestión en emulador mediante su workflow, y lint del piloto de fábrica. No se consideran demostrados: interoperabilidad autenticada en D1 live, pruebas cruzadas reales de los tres canales, ejecución de Clientas en emulador (job omitido) o prueba física integral, backup/restauración completa, ni distribución persistente con firma de release.
+
+**Estado de cierre operativo:** la propuesta técnica y su expediente quedan consolidados; el producto integrado completo no queda aceptado para producción. El primer ciclo se da por cerrado en desarrollo activo, bajo aceptación condicionada, con los bloqueos anteriores explícitos. No se programan más jornadas de trabajo de este ciclo; una eventual segunda fase requiere priorización futura independiente.
