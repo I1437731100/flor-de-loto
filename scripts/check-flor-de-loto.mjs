@@ -30,6 +30,7 @@ assert.ok(worker.includes("reviewed_by = ?") && worker.includes("status = 'pendi
 assert.ok(worker.includes("booking_request.reviewed"), "Booking reviews must be audited");
 assert.ok(worker.includes("clientRequestId") && worker.includes("ON CONFLICT(client_request_id) DO NOTHING"), "Public booking submissions must be idempotent by client request ID");
 assert.ok(html.includes("data.client_request_id = pendingPublicBookingId"), "Public web form must reuse an idempotency key on retries");
+assert.ok(html.includes("const isPagesPreview") && html.includes("https://flor-de-loto-api-staging.isnielbh88.workers.dev"), "Pages previews must use the staging API instead of production");
 assert.ok(management.includes("d.client_request_id=requestId"), "Clientas must send its stable booking request ID");
 assert.ok(worker.includes("serviceOverride?.active === false"), "Booking must respect management deactivation overrides");
 assert.ok(worker.includes("async function rateLimit"), "Rate limiter helper missing");
