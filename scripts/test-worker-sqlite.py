@@ -97,23 +97,6 @@ db.execute("INSERT INTO users (id, username) VALUES (7, 'manager')")
 db.execute("""INSERT INTO booking_requests
 (customer_name, phone, service_id, preferred_date, preferred_time, consent, status)
 VALUES ('Cliente de prueba', '+5350000000', 99001, '2099-01-01', '10:00', 1, 'pending_approval')""")
-# A retry with the same client request ID must not create a second row.
-db.execute("""
-INSERT INTO booking_requests
-(customer_name, phone, service_id, preferred_date, preferred_time, consent, status, client_request_id)
-VALUES ('QA Idempotency', '+15555550100', 99001, '2099-01-02', '11:00', 1, 'pending_approval', 'qa-sqlite-idempotency-001')
-ON CONFLICT(client_request_id) DO NOTHING
-""")
-first_insert_changes = db.execute("SELECT COUNT(*) FROM booking_requests WHERE client_request_id = 'qa-sqlite-idempotency-001'").fetchone()[0]
-db.execute("""
-INSERT INTO booking_requests
-(customer_name, phone, service_id, preferred_date, preferred_time, consent, status, client_request_id)
-VALUES ('QA Idempotency', '+15555550100', 99001, '2099-01-02', '11:00', 1, 'pending_approval', 'qa-sqlite-idempotency-001')
-ON CONFLICT(client_request_id) DO NOTHING
-""")
-assert first_insert_changes == 1
-assert db.execute("SELECT COUNT(*) FROM booking_requests WHERE client_request_id = 'qa-sqlite-idempotency-001'").fetchone()[0] == 1
-
 listed = db.execute("""
 SELECT br.id, br.customer_name, s.name AS service_name, br.status
 FROM booking_requests br INNER JOIN services s ON s.id = br.service_id
@@ -135,4 +118,21 @@ WHERE id = ? AND status = 'pending_approval'
 assert repeat.rowcount == 0
 stored = db.execute("SELECT status, reviewed_by, review_notes FROM booking_requests WHERE id = ?", (request_id,)).fetchone()
 assert stored == ("approved", 7, "Cita registrada manualmente")
+# A retry with the same client request ID must not create a second row.
+db.execute("""
+INSERT INTO booking_requests
+(customer_name, phone, service_id, preferred_date, preferred_time, consent, status, client_request_id)
+VALUES ('QA Idempotency', '+15555550100', 99001, '2099-01-02', '11:00', 1, 'pending_approval', 'qa-sqlite-idempotency-001')
+ON CONFLICT(client_request_id) DO NOTHING
+""")
+first_insert_changes = db.execute("SELECT COUNT(*) FROM booking_requests WHERE client_request_id = 'qa-sqlite-idempotency-001'").fetchone()[0]
+db.execute("""
+INSERT INTO booking_requests
+(customer_name, phone, service_id, preferred_date, preferred_time, consent, status, client_request_id)
+VALUES ('QA Idempotency', '+15555550100', 99001, '2099-01-02', '11:00', 1, 'pending_approval', 'qa-sqlite-idempotency-001')
+ON CONFLICT(client_request_id) DO NOTHING
+""")
+assert first_insert_changes == 1
+assert db.execute("SELECT COUNT(*) FROM booking_requests WHERE client_request_id = 'qa-sqlite-idempotency-001'").fetchone()[0] == 1
+
 print("PASS: production migration, rate-limit schema, booking idempotency, staging seed, published catalog, atomic rate limit, and one-time booking review.")
