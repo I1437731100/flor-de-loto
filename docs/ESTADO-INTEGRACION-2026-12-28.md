@@ -50,3 +50,14 @@ La migración productiva de client_request_id y la reconciliación de appointmen
 
 ## Criterio de cierre
 La integración solo se considera completa cuando INT-01 a INT-13 están aprobadas con evidencia reproducible, y la distribución se considera completa cuando INT-14 está aprobada. Los elementos pendientes no se convierten en aprobados por CI verde o compilación exitosa.
+
+
+## Actualización de verificación en vivo — 28/12/2026
+- GitHub Actions run 52363405914 sobre commit 66312dc: SUCCESS. Jobs workflow-contract, worker-checks y web-tests completados correctamente.
+- Cloudflare Workers diagram confirma que flor-de-loto-api-staging tiene despliegue activo (100% en versión identificada), logs habilitados, previews deshabilitados, binding DB hacia flor-de-loto-staging y workers.dev habilitado.
+- Lectura HTTP pública de /health devuelve ok=true y database=connected.
+- Lectura HTTP pública de /public/services devuelve dos servicios sintéticos publicados; uno reservable y otro no reservable.
+- Consulta SQL de solo lectura en D1 staging: 1 usuario técnico; 3 servicios activos en tabla services; 2 elementos publicados en fl_services_catalog; 28 booking_requests, todos pending_approval; 0 filas en clients; 52 vip_accounts; no existe tabla appointments; management_state revision 0.
+- No se crearon, aprobaron ni borraron registros durante esta verificación. Los 28 registros y las 52 cuentas ya existían y se dejaron intactos.
+- Límite de aceptación: el CI prueba un adaptador D1 simulado, no la autenticación real contra D1. No se encontró una cuenta de nivel 2 o 3 en staging en el recuento actual. La creación de identidad de QA requiere usar el procedimiento de bootstrap del Worker con su secreto ya configurado, sin leer ni revelar el secreto.
+- Conclusión: Worker y lectura pública del catálogo están conectados y operativos en staging; todavía no está demostrada la ruta autenticada Gestión ni la propagación de cambios entre los tres canales.
