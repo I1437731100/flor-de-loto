@@ -16,6 +16,14 @@ CREATE TABLE services (
   active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   catalog_id TEXT
 );
+CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL);
+CREATE TABLE booking_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, phone TEXT NOT NULL,
+  email TEXT, service_id INTEGER NOT NULL, preferred_date TEXT NOT NULL, preferred_time TEXT,
+  notes TEXT, consent INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending_approval',
+  reviewed_by INTEGER, reviewed_at TEXT, review_notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, action TEXT NOT NULL, details TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE fl_services_catalog (
   id TEXT PRIMARY KEY, category_key TEXT NOT NULL, category_name TEXT NOT NULL,
   category_order INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, description TEXT,
@@ -77,4 +85,30 @@ db.execute("UPDATE api_rate_limits SET window_started_at = datetime('now', '-20 
 reset_count = db.execute(rate_sql, ("login-ip", "-900 seconds", "-900 seconds")).fetchone()[0]
 assert reset_count == 1, reset_count
 
-print("PASS: staging seed, published catalog, active state, bookable reservations, atomic rate limit and window reset.")
+# Management review contract: list pending only and allow a single terminal review.
+db.execute("INSERT INTO users (id, username) VALUES (7, 'manager')")
+db.execute("""INSERT INTO booking_requests
+(customer_name, phone, service_id, preferred_date, preferred_time, consent, status)
+VALUES ('Cliente de prueba', '+5350000000', 99001, '2099-01-01', '10:00', 1, 'pending_approval')""")
+listed = db.execute("""
+SELECT br.id, br.customer_name, s.name AS service_name, br.status
+FROM booking_requests br INNER JOIN services s ON s.id = br.service_id
+WHERE br.status = 'pending_approval'
+ORDER BY br.created_at ASC, br.id ASC LIMIT 200
+""").fetchall()
+assert len(listed) == 1 and listed[0][1] == "Cliente de prueba"
+request_id = listed[0][0]
+review = db.execute("""
+UPDATE booking_requests
+SET status = ?, reviewed_by = ?, reviewed_at = datetime('now'), review_notes = ?
+WHERE id = ? AND status = 'pending_approval'
+""", ("approved", 7, "Cita registrada manualmente", request_id))
+assert review.rowcount == 1
+repeat = db.execute("""
+UPDATE booking_requests SET status = ?, reviewed_by = ?, reviewed_at = datetime('now')
+WHERE id = ? AND status = 'pending_approval'
+""", ("rejected", 7, request_id))
+assert repeat.rowcount == 0
+stored = db.execute("SELECT status, reviewed_by, review_notes FROM booking_requests WHERE id = ?", (request_id,)).fetchone()
+assert stored == ("approved", 7, "Cita registrada manualmente")
+print("PASS: staging seed, published catalog, bookable reservations, atomic rate limit, and one-time booking review.")
