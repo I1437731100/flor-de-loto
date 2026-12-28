@@ -1,0 +1,12 @@
+{
+  "appId": "cu.flordeloto.clientas",
+  "appName": "Flor de Loto Clientas",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0b0710"
+  },
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": ["https://flor-de-loto-d0q.pages.dev"]
+  }
+}
