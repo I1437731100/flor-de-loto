@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: fl-clientas-native-qa
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   native-qa:
@@ -57,7 +57,7 @@ jobs:
 
       - name: Unit tests, lint and native APK build
         working-directory: apps/clientas-android
-        run: gradle --no-daemon clean testDebugUnitTest lintDebug assembleDebug
+        run: gradle --no-daemon --console=plain --stacktrace clean testDebugUnitTest lintDebug assembleDebug
 
       - name: Validate APK package, signature and contents
         shell: bash
